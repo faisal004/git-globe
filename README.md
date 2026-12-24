@@ -44,8 +44,8 @@ No token or sign-in is needed. Everything comes from public GitHub:
 - pull request search, for the train's carriages
 
 GitHub allows each address 10 searches a minute and 60 other requests an hour. A globe usually takes 3 to 6 searches and a few
-of the others. When the server has used its share, the visitor's browser loads the repos with its own. Only complete globes are
-cached, for 6 hours. Commit search leaves out forks. Years with more than 500 commits are read from the user's own repos only.
+of the others. The server only reads the calendar, cached for 6 hours. The visitor's browser loads
+everything else with its own allowance and keeps complete globes for 6 hours. Commit search leaves out forks. Years with more than 500 commits are read from the user's own repos only.
 
 Setting `GITHUB_TOKEN` is optional. It raises those limits and adds code reviews and a count of private contributions.
 
@@ -67,8 +67,8 @@ Private repos are only ever counted. Their names are dropped in `src/lib/normali
 ## Where things are
 
 - `src/lib/github.ts`: the calendar and caching
-- `src/lib/public-github.ts`: repos and commits, on the server or in the browser
-- `src/components/fill-in.tsx`: loads the repos in the browser when the server could not
+- `src/lib/public-github.ts`: repos and commits, loaded in the browser
+- `src/components/fill-in.tsx`: loads the repos, then shows the globe
 - `src/lib/city.ts`: turns a year into a layout. The same person and year always give the same city
 - `src/lib/architecture.ts`: the building shapes
 - `src/lib/clock-tower.ts`, `src/components/clock-tower.tsx`: the clock tower, and its hands and bell
@@ -80,7 +80,7 @@ Private repos are only ever counted. Their names are dropped in `src/lib/normali
 - `src/components/scene.tsx`: the 3D globe and the camera
 - `src/components/inside.tsx`: the visitor, gifts, townsfolk and fireworks
 - `src/components/globe.tsx`: the page around it, and the controls
-- `src/lib/postcard.ts`: the drawing in link previews
+- `public/preview.jpg`, `src/lib/preview.ts`: the picture in link previews
 
 ## Deploy to Cloudflare Workers
 
@@ -90,4 +90,5 @@ Private repos are only ever counted. Their names are dropped in `src/lib/normali
 2. Run `npm run deploy`. To use another address, change `NEXT_PUBLIC_SITE_URL` in that script in `package.json`. It goes into share links
    and preview images at build time.
 
-The settings are in `wrangler.jsonc` and `open-next.config.ts`. Finished globes are stored in Workers KV.
+The settings are in `wrangler.jsonc` and `open-next.config.ts`. Calendars are cached in Workers KV. The server does little
+enough work to fit the free plan.

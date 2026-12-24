@@ -1,8 +1,8 @@
 import { groupCommits, repoPath, type FoundCommit, type PublicRepo } from "./normalise";
 import type { RepoYear } from "./types";
 
-// Public GitHub data that needs no token. It runs on the server first. When the server's allowance is used up,
-// it runs again in the visitor's browser, which has an allowance of its own.
+// Public GitHub data that needs no token. The repos are loaded in the visitor's browser, which has its own allowance
+// of GitHub requests.
 
 export type FailureReason = "not-found" | "rate-limited" | "unavailable";
 
@@ -94,8 +94,8 @@ export type PublicRepos = {
   unfinished: boolean;
 };
 
-/** `countAnyway` counts commits repo by repo when search is busy. It costs up to 12 requests. */
-export async function loadRepos(login: string, year: number, countAnyway: boolean): Promise<PublicRepos> {
+/** When search is busy, this counts commits repo by repo instead, which costs up to 12 requests. */
+export async function loadRepos(login: string, year: number): Promise<PublicRepos> {
   const { from, to } = yearRange(year);
   const [list, search, pullRequests] = await Promise.all([
     request(`${API}/users/${login}/repos?sort=pushed&per_page=100`).then((r) => r.json() as Promise<PublicRepo[]>).catch(() => null),
@@ -118,7 +118,7 @@ export async function loadRepos(login: string, year: number, countAnyway: boolea
         repo.commits = Math.max(repo.commits, await countCommits(login, repoPath(repo), from, to));
       }));
     }
-  } else if (countAnyway) {
+  } else {
     const candidates = owned.filter((repo) => !repo.fork && repo.pushed_at >= from).slice(0, 12);
     const counted = await Promise.allSettled(candidates.map(async (repo): Promise<RepoYear> => ({
       name: repo.name,

@@ -5,6 +5,7 @@ import { FillIn } from "@/components/fill-in";
 import { Globe } from "@/components/globe";
 import { UsernameForm } from "@/components/username-form";
 import { getYear, isUsername } from "@/lib/github";
+import { PREVIEW } from "@/lib/preview";
 
 type Props = { params: Promise<{ username: string }> };
 const thisYear = () => new Date().getUTCFullYear();
@@ -16,7 +17,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { login, year, total } = result.data;
   const title = `${login}’s ${year} in a snow globe`;
   const description = `${total.toLocaleString("en-US")} GitHub contributions, built into a tiny city. Give it a shake.`;
-  return { title, description, openGraph: { title, description }, twitter: { card: "summary_large_image", title, description } };
+  return {
+    title,
+    description,
+    openGraph: { title, description, images: [PREVIEW] },
+    twitter: { card: "summary_large_image", title, description, images: [PREVIEW] },
+  };
 }
 
 const PROBLEMS = {
