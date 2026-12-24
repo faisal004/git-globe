@@ -87,6 +87,7 @@ Private repos are only ever counted. Their names are dropped in `src/lib/normali
 `npm run preview` builds the site and runs it in Cloudflare's runtime on your machine.
 
 1. Sign in with `npx wrangler login`.
-2. Run `NEXT_PUBLIC_SITE_URL=https://your-address npm run deploy`. The address goes into share links and preview images at build time.
+2. Run `npm run deploy`. To use another address, change `NEXT_PUBLIC_SITE_URL` in that script in `package.json`. It goes into share links
+   and preview images at build time.
 
 The settings are in `wrangler.jsonc` and `open-next.config.ts`. Finished globes are stored in Workers KV.

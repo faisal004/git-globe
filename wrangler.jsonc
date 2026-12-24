@@ -7,6 +7,6 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // Lets the worker refresh its own pages.
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "git-globe" }],
-  // Finished globes. Wrangler creates this on the first deploy.
-  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }]
+  // Finished globes.
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "63dd61414d264276bfe714b3c707df3b" }]
 }
