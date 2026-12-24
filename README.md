@@ -30,7 +30,9 @@ Each gift holds a real fact about the year. Finding all of them sets off firewor
 
 Lit entrances mark rooftop lifts. Walk into the open lobbies to meet residents. On a terrace, use **Jump off** to clear the edge, then open your parachute while airborne. You can land on a lower roof or return to the street.
 
-The train, trees and parachute are Blender models. The textured character rigs are based on the Microsoft Rocketbox library. The [model credits](public/models/THIRD_PARTY_NOTICES.md) and [Blender export scripts](assets/blender/) are included.
+You play the hero: goggles, red scarf, and a parachute pack with a contribution graph on the back. The neighbours are dressed down so the hero stands out. The clock tower shows your own time and strikes the hour.
+
+The cast, train, trees and parachute are Blender models. `assets/blender/build_cast.py` sculpts, rigs and animates every character. The [model credits](public/models/THIRD_PARTY_NOTICES.md) and [Blender export scripts](assets/blender/) are included.
 
 ## GitHub token
 
@@ -52,7 +54,7 @@ Each year is cached for 6 hours.
 | --- | --- |
 | Building | A repo. Height is commits; shape and colour are its main language |
 | Gold stars | One for each digit of its star count |
-| Clock tower | Longest streak |
+| Clock tower | Longest streak. The clock shows the viewer's own time |
 | Trees | Active weeks |
 | Train | Always running. Pull requests add carriages |
 | Street lamps | Code reviews add extra ones |
@@ -63,6 +65,7 @@ Each year is cached for 6 hours.
 - `src/lib/github.ts`: fetching and caching
 - `src/lib/city.ts`: turns a year into a layout. The same person and year always give the same city
 - `src/lib/architecture.ts`: the building shapes
+- `src/lib/clock-tower.ts`, `src/components/clock-tower.tsx`: the clock tower, and its hands and bell
 - `src/lib/seasons.ts`: colours for each month
 - `src/lib/walk.ts`: walls, floors and where the gifts go
 - `src/lib/facts.ts`: what the gifts say

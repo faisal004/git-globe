@@ -17,7 +17,7 @@ export function postcard(city: City) {
     const y = ground - lift - h;
     const fade = 0.62 + ((b.z + 3.6) / 7.2) * 0.38;
     art += `<g opacity="${b.style === "frosted" ? fade * 0.75 : 1}"><rect x="${x}" y="${y}" width="${w}" height="${h + lift}" fill="${b.color}"/>`;
-    art += `<rect x="${x}" y="${y}" width="${w}" height="${h + lift}" fill="#1c1c4a" opacity="${(1 - fade) * 0.9 + 0.12}"/>`;
+    art += `<rect x="${x}" y="${y}" width="${w}" height="${h + lift}" fill="#0b2447" opacity="${(1 - fade) * 0.9 + 0.12}"/>`;
     if (b.style === "spire") art += `<path d="M${x - 3} ${y}L${x + w / 2} ${y - 30}L${x + w + 3} ${y}z" fill="#2f6b5e"/>`;
     else if (b.style === "house") art += `<path d="M${x - 2} ${y}L${x + w / 2} ${y - 11}L${x + w + 2} ${y}z" fill="#f4f8ff"/>`;
     else art += `<rect x="${x - 1}" y="${y - 3}" width="${w + 2}" height="4" fill="#f4f8ff"/>`;
@@ -40,7 +40,7 @@ export function postcard(city: City) {
     if (y < ground) flakes += `<circle cx="${cx + Math.cos(a) * r}" cy="${y}" r="${1.6 + (i % 3) * 0.7}" fill="#fff" opacity=".85"/>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 580" width="520" height="580">
-    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2a66"/><stop offset=".72" stop-color="#e58a80"/></linearGradient><clipPath id="c"><circle cx="${cx}" cy="${cy}" r="244"/></clipPath></defs>
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2447"/><stop offset=".72" stop-color="#86c3e6"/></linearGradient><clipPath id="c"><circle cx="${cx}" cy="${cy}" r="244"/></clipPath></defs>
     <circle cx="${cx}" cy="${cy}" r="250" fill="url(#sky)"/>
     <g clip-path="url(#c)">${art}<ellipse cx="${cx}" cy="${ground + 10}" rx="${rim + 14}" ry="13" fill="#eef3fa"/><rect y="${ground + 10}" width="520" height="250" fill="#eef3fa"/>${flakes}</g>
     <circle cx="${cx}" cy="${cy}" r="248" fill="none" stroke="#a9c6e2" stroke-width="4" opacity=".7"/>

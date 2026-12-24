@@ -17,8 +17,8 @@ export default async function Image({ params }: { params: Promise<{ username: st
   const year = new Date().getUTCFullYear();
   const [result, display, text] = await Promise.all([
     getYear(username, year),
-    font("bricolage-700.woff"),
-    font("geist-500.woff"),
+    font("caprasimo-400.woff"),
+    font("figtree-500.woff"),
   ]);
   const data = result.ok ? result.data : null;
   const art = Buffer.from(postcard(buildCity(data ?? sampleYear(year)))).toString("base64");
@@ -26,18 +26,18 @@ export default async function Image({ params }: { params: Promise<{ username: st
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", background: "linear-gradient(180deg, #141a45, #4b2f6b)", color: "#fff", padding: "0 56px 0 72px", justifyContent: "space-between" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", background: "linear-gradient(180deg, #071b3d, #1b5580)", color: "#fff", padding: "0 56px 0 72px", justifyContent: "space-between" }}>
         <div style={{ display: "flex", flexDirection: "column", width: 540 }}>
-          <div style={{ fontFamily: "Bricolage", fontSize: Math.min(84, Math.floor(880 / title.length)), lineHeight: 1.05, letterSpacing: "-0.03em" }}>{title}</div>
-          <div style={{ fontFamily: "Geist", fontSize: 38, marginTop: 24, color: "#ffd98f" }}>
+          <div style={{ fontFamily: "Caprasimo", fontSize: Math.min(84, Math.floor(880 / title.length)), lineHeight: 1.05, letterSpacing: "-0.01em" }}>{title}</div>
+          <div style={{ fontFamily: "Figtree", fontSize: 38, marginTop: 24, color: "#ffc857" }}>
             {data ? `${data.total.toLocaleString("en-US")} contributions in ${year}` : "Your GitHub year in a snow globe"}
           </div>
-          {data?.streak && <div style={{ fontFamily: "Geist", fontSize: 30, marginTop: 10, color: "#dbe6f2" }}>{`${data.streak.length}-day streak`}</div>}
+          {data?.streak && <div style={{ fontFamily: "Figtree", fontSize: 30, marginTop: 10, color: "#dbe6f2" }}>{`${data.streak.length}-day streak`}</div>}
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`data:image/svg+xml;base64,${art}`} width={520} height={580} alt="" />
       </div>
     ),
-    { ...size, fonts: [{ name: "Bricolage", data: display, weight: 700 }, { name: "Geist", data: text, weight: 500 }] },
+    { ...size, fonts: [{ name: "Caprasimo", data: display, weight: 400 }, { name: "Figtree", data: text, weight: 500 }] },
   );
 }

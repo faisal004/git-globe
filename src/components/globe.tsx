@@ -44,8 +44,8 @@ export function Globe({ data }: { data: YearData }) {
   // The name plate and shop signs are drawn on canvases, so their fonts have to be there first.
   useEffect(() => {
     Promise.all([
-      document.fonts.load('700 20px "Bricolage Grotesque Variable"'),
-      document.fonts.load('500 20px "Geist Variable"'),
+      document.fonts.load('400 20px Caprasimo'),
+      document.fonts.load('600 20px Figtree'),
     ]).finally(() => setFonts(true));
   }, []);
   useEffect(() => () => audio.close(), [audio]);
@@ -321,6 +321,8 @@ export function Globe({ data }: { data: YearData }) {
         </>
       )}
 
+      {!inside && <p className="credit">Built by <a href="https://faisalhusa.in" target="_blank" rel="noopener">Faisal Husain</a></p>}
+
       <div role="status">
         {(message || picked) && (
           <div className="tag">
@@ -369,7 +371,7 @@ function Legend({ data, hidden }: { data: YearData; hidden: number }) {
         <dt>Shape, colour</dt><dd>Its main language.</dd>
         <dt>Gold stars</dt><dd>GitHub stars, one for each extra digit.</dd>
         <dt>Gifts</dt><dd>Facts about the year. Step inside to find them.</dd>
-        {data.streak && <><dt>Clock tower</dt><dd>The longest streak.</dd></>}
+        {data.streak && <><dt>Clock tower</dt><dd>The longest streak. The clock shows your own time.</dd></>}
         <dt>Trees</dt><dd>One for each active week.</dd>
         <dt>Train</dt><dd>{data.pullRequests ? `${plural(data.pullRequests, "pull request")}. More means more carriages.` : "Pull requests add carriages."}</dd>
         {!!data.reviews && <><dt>Street lamps</dt><dd>{plural(data.reviews, "code review")} added extra ones.</dd></>}

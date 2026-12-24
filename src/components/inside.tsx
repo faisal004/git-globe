@@ -7,7 +7,18 @@ import type { Audio } from "@/lib/audio";
 import { GROUND_Y, INNER_R, LOT, rng, TRACK_R, type City } from "@/lib/city";
 import type { Stage } from "@/lib/stage";
 import { ceilingAt, fallSpeed, floorAt, giftSpots, liftAt, MIN_CHUTE_HEIGHT, nearest, PLAYER_HEIGHT, slide, terraceAt, type Solid, type Terrace } from "@/lib/walk";
-import { Character, Model } from "./models";
+import { Character, Model, NEIGHBOURS, type Clip } from "./models";
+
+/** What the hero should be doing right now. */
+function heroClip(s: Stage): Clip {
+  const { speed, vy } = s.player;
+  if (s.mode === "ride") return "Sit";
+  if (s.parachute) return "Glide";
+  if (Math.abs(vy) > 0.001) return vy > 0.1 ? "Jump" : "Fall";
+  if (speed > 0.34) return "Run";
+  if (speed > 0.05) return "Walk";
+  return s.party === null ? "Idle" : "Cheer";
+}
 
 export type Hud = {
   near: string | null;
@@ -138,7 +149,7 @@ export function Visitor({ city, solids, terraces, stage, audio, onHud }: Shared 
           s.parachute = false;
         }
         if (grounded && p.speed > 0.08) {
-          p.stride += p.speed * delta * 24;
+          p.stride += p.speed * delta * 18;
           const foot = Math.floor(p.stride / Math.PI);
           if (foot !== memo.current.foot) audio.step();
           memo.current.foot = foot;
@@ -184,7 +195,7 @@ export function Visitor({ city, solids, terraces, stage, audio, onHud }: Shared 
   return (
     <>
       <group ref={body} visible={false}>
-        <Character name="leo" motion={() => stage.current.mode === "walk" && !stage.current.parachute && stage.current.player.speed > 0.12 ? "Walk" : "Idle"} />
+        <Character name="hero" height={0.172} motion={() => heroClip(stage.current)} stride={() => stage.current.player.stride} />
         <group ref={canopy} visible={false} scale={0.15}>
           <Model name="parachute" />
         </group>
@@ -257,6 +268,7 @@ export function Gifts({ city, stage, count, found, onFind }: {
 export function Townsfolk({ city, stage, lobbies }: { city: City; stage: RefObject<Stage>; lobbies: Terrace[] }) {
   const groups = useRef<(THREE.Group | null)[]>([]);
   const interior = useRef<THREE.Group>(null);
+  const strides = useRef<number[]>([]);
   const people = useMemo(() => {
     const random = rng(city.seed ^ 0x9e37);
     return city.buildings.slice(0, 10).map((b) => ({
@@ -274,6 +286,7 @@ export function Townsfolk({ city, stage, lobbies }: { city: City; stage: RefObje
       group.visible = shown;
       if (!shown) return;
       const lap = (((person.at + clock.elapsedTime * person.pace) % 4) + 4) % 4;
+      strides.current[i] = person.at + clock.elapsedTime * Math.abs(person.pace) * 2 * side * 80;
       const edge = Math.floor(lap);
       const along = (lap - edge) * 2 * side - side;
       const [dx, dz] = edge === 0 ? [along, side] : edge === 1 ? [side, -along] : edge === 2 ? [-along, -side] : [-side, along];
@@ -287,14 +300,14 @@ export function Townsfolk({ city, stage, lobbies }: { city: City; stage: RefObje
     <>
       {people.map((_, i) => (
         <group key={i} ref={(group) => { groups.current[i] = group; }} visible={false}>
-          <Character name={i % 2 === 0 ? "mia" : "leo"} motion={() => "Walk"} />
+          <Character name={NEIGHBOURS[i % 4]} motion={() => "Walk"} stride={() => strides.current[i] ?? 0} />
         </group>
       ))}
       <group ref={interior} visible={false}>
         {lobbies.map(({ id, entrance }, i) => (
           <group key={id} position={[entrance.x, GROUND_Y + 0.034, entrance.z]}>
-            <group position={[-0.09, 0, -0.075]} rotation-y={1.05}><Character name={i % 2 ? "leo" : "mia"} motion={() => "Talk"} /></group>
-            <group position={[0.089, 0, -0.02]} rotation-y={-2}><Character name={i % 2 ? "mia" : "leo"} motion={() => "Idle"} /></group>
+            <group position={[-0.09, 0, -0.075]} rotation-y={1.05}><Character name={NEIGHBOURS[(i * 2 + 1) % 4]} motion={() => "Talk"} /></group>
+            <group position={[0.089, 0, -0.02]} rotation-y={-2}><Character name={NEIGHBOURS[(i * 2 + 2) % 4]} motion={() => "Idle"} /></group>
             <pointLight position={[0, 0.22, 0]} intensity={0.05} color="#ffcf9c" distance={0.6} />
           </group>
         ))}

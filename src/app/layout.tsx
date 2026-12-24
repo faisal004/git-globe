@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/geist";
+import "@fontsource/caprasimo";
+import "@fontsource/figtree/400.css";
+import "@fontsource/figtree/500.css";
+import "@fontsource/figtree/600.css";
+import "@fontsource/figtree/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,7 +12,7 @@ export const metadata: Metadata = {
   description: "Type a GitHub username and walk around their year as a tiny city inside a snow globe.",
 };
 
-export const viewport: Viewport = { themeColor: "#141a45" };
+export const viewport: Viewport = { themeColor: "#0b2447" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

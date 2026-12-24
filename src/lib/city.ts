@@ -140,8 +140,9 @@ export function buildCity(data: YearData): City {
     }
   }
   // Tallest near the middle, with enough shuffle that it doesn't look like a graph.
+  // The lots right in front of the clock tower go to small repos, so you can always read the time.
   const order = lots
-    .map((lot) => ({ lot, key: lot.r + random() * 1.1 }))
+    .map((lot) => ({ lot, key: lot.r + random() * 1.1 + (data.streak && lot.x === 0 && lot.z > 0 ? 2.2 : 0) }))
     .sort((a, b) => a.key - b.key)
     .map(({ lot }) => lot);
 

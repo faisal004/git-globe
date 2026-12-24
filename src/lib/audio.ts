@@ -79,6 +79,14 @@ export function createAudio() {
       if (!a) return;
       [0, 4, 7, 12].forEach((step, i) => pluck(72 + found + step, a.c.currentTime + i * 0.09));
     },
+    /** A tower bell: low, slightly out of tune with itself, and slow to fade. */
+    bell() {
+      const a = ready();
+      if (!a) return;
+      for (const [ratio, length, volume] of [[0.5, 5, 0.1], [1, 4, 0.16], [1.19, 2.6, 0.08], [1.5, 2, 0.05], [2, 1.6, 0.07], [2.74, 0.7, 0.04]]) {
+        tone(196 * ratio, a.c.currentTime, length, volume);
+      }
+    },
     boom() {
       const a = ready();
       if (a) hush(a.c.currentTime, 0.45, 0.3, 320);

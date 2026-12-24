@@ -14,6 +14,7 @@ import { emptySeason, seasonAt, type Season } from "@/lib/seasons";
 import type { Stage } from "@/lib/stage";
 import { clearance, type Solid } from "@/lib/walk";
 import { CAR_GAP, Fireworks, Gifts, Townsfolk, useLook, Visitor, type Hud } from "./inside";
+import { ClockTower } from "./clock-tower";
 import { Model, modelPath } from "./models";
 
 const BUILD_SECONDS = 22;
@@ -202,6 +203,7 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
             sign={{ index: i, count: city.buildings.length, material: signMaterial }}
             materials={materials}
             stage={stage}
+            audio={audio}
             lastDay={city.lastDay}
             selected={selected === building.id}
             onSelect={onSelect}
@@ -232,12 +234,13 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
 
 type SignProps = { index: number; count: number; material: THREE.Material };
 
-function Tower({ building, parts, sign, materials, stage, lastDay, selected, onSelect }: {
+function Tower({ building, parts, sign, materials, stage, audio, lastDay, selected, onSelect }: {
   building: Building;
   parts: Parts;
   sign: SignProps;
   materials: Materials;
   stage: RefObject<Stage>;
+  audio: Audio;
   lastDay: number;
   selected: boolean;
   onSelect: (id: string) => void;
@@ -276,6 +279,7 @@ function Tower({ building, parts, sign, materials, stage, lastDay, selected, onS
     >
       <mesh geometry={parts.walls} material={building.style === "frosted" ? materials.ice : materials.walls} castShadow receiveShadow />
       <mesh geometry={parts.lit} material={materials.lit} />
+      {parts.clock && <ClockTower clock={parts.clock} stage={stage} audio={audio} clip={GROUND_CLIP} />}
       {[1, -1].map((side) => (
         <mesh key={side} geometry={board} material={sign.material} position={[0, SIGN.y + (parts.terrace?.lobby ? 0.145 : 0), side * (parts.front + 0.0265)]} rotation-y={side < 0 ? Math.PI : 0} />
       ))}
@@ -500,7 +504,7 @@ function paintSigns(buildings: Building[]) {
     c.fillRect(x, y, w, h);
     c.fillStyle = "#ffe9bd";
     const size = Math.min(46, (46 * (w - 40)) / Math.max(1, measure(c, b.name)));
-    c.font = `650 ${size}px "Bricolage Grotesque Variable", sans-serif`;
+    c.font = `400 ${size}px Caprasimo, serif`;
     c.fillText(b.name, x + w / 2, y + h / 2 + 2);
   });
   const texture = new THREE.CanvasTexture(canvas);
@@ -510,7 +514,7 @@ function paintSigns(buildings: Building[]) {
 }
 
 function measure(c: CanvasRenderingContext2D, text: string) {
-  c.font = '650 46px "Bricolage Grotesque Variable", sans-serif';
+  c.font = '400 46px Caprasimo, serif';
   return c.measureText(text).width;
 }
 
@@ -717,9 +721,9 @@ function engrave([title, detail]: [string, string]) {
     const width = c.measureText(text).width;
     if (width > w - 200) c.font = `${weight} ${(size * (w - 200)) / width}px ${family}`;
   };
-  fit(title, '"Bricolage Grotesque Variable", sans-serif', 176, 750);
+  fit(title, 'Caprasimo, serif', 176, 400);
   c.fillText(title, w / 2, h * 0.55);
-  fit(detail, '"Geist Variable", sans-serif', 68, 500);
+  fit(detail, 'Figtree, sans-serif', 68, 600);
   c.fillText(detail, w / 2, h * 0.81);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -761,6 +765,28 @@ function Sky({ season, stage }: { season: Season; stage: RefObject<Stage> }) {
         vec3 cell = floor(d * 90.0);
         float star = step(.9965, hash(cell)) * smoothstep(.45, .1, length(fract(d * 90.0) - .5));
         color += star * night * inside * smoothstep(.08, .4, d.y) * 1.4;
+        // Outside, the globe stands in front of snowy hills and pine ridges.
+        float x = (uv.x - .5) * aspect;
+        float sparkle = step(.9985, hash(vec3(floor(gl_FragCoord.xy / 3.0), 2.0))) * smoothstep(.5, .9, uv.y);
+        color += sparkle * night * (1.0 - inside) * .55;
+        vec3 land = color;
+        for (int i = 0; i < 3; i++) {
+          float f = float(i);
+          float line = .33 - f * .105 + .030 * sin(x * (2.1 + f) + f * 2.4 + .6) + .014 * sin(x * (5.3 - f) + f * 4.1);
+          float cell = x * (74.0 - f * 17.0) + f * 3.7;
+          float size = .3 + .7 * hash(vec3(floor(cell), f, 5.0));
+          float grove = smoothstep(-.1, .5, sin(x * 1.9 + f * 2.1));
+          // Three stacked skirts make a fir.
+          float side = abs(fract(cell) - .5) * 2.1;
+          float fir = max(0.0, max(1.0 - side * 3.2, max(.72 - side * 1.25, .42 - side * .42)));
+          float tree = fir * size * grove * (.030 + f * .013);
+          float soft = 1.5 * fwidth(uv.y);
+          vec3 slope = mix(mix(bottom, glow, .20 - f * .07), top, .18 + f * .30);
+          vec3 snowy = mix(slope, glow, .22 * smoothstep(line - .09, line, uv.y));
+          land = mix(land, slope * .62, smoothstep(line + tree + soft, line + tree, uv.y));
+          land = mix(land, snowy, smoothstep(line + soft, line, uv.y));
+        }
+        color = mix(color, land, 1.0 - inside);
         color += (hash(vec3(gl_FragCoord.xy, 1.0)) - .5) / 200.0;
         gl_FragColor = vec4(color, 1.0);
       }`,

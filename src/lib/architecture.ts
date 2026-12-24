@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from "three";
 import { GROUND_Y, rng, type Building, type City } from "./city";
+import { raiseClockTower, type Clock } from "./clock-tower";
 import { SPAWN } from "./stage";
 import type { Solid, Terrace } from "./walk";
 
@@ -76,7 +77,7 @@ const SNOW = new Color("#ffffff");
 const BRASS = new Color("#d6a548");
 const WARM = ["#ffd58a", "#ffc46b", "#ffe3b0", "#ffb35c"].map((c) => new Color(c));
 
-export type Parts = { walls: BufferGeometry; lit: BufferGeometry; snow: BufferGeometry; top: number; solids: Solid[]; front: number; terrace?: Terrace };
+export type Parts = { walls: BufferGeometry; lit: BufferGeometry; snow: BufferGeometry; top: number; solids: Solid[]; front: number; terrace?: Terrace; clock?: Clock };
 
 const DOOR = new Color("#4a2a24");
 const BOARD = new Color("#1d2338");
@@ -162,6 +163,7 @@ export function raise(b: Building, lobby = false): Parts {
   }
 
   let top = h;
+  let clock: Clock | undefined;
   switch (b.style) {
     case "glass": {
       // Glassy slabs with a setback.
@@ -289,40 +291,12 @@ export function raise(b: Building, lobby = false): Parts {
       break;
     }
     case "spire": {
-      // The streak tower: a clock tower with a pointed roof.
-      const roof = new Color("#2f6b5e");
-      walls.box(0, 0, 0, w, 0.16, d, STONE);
-      const shaft = h - 0.95;
-      walls.box(0, 0.16, 0, w * 0.86, shaft - 0.16, d * 0.86, base);
-      glaze(0.2, shaft - 0.26, w * 0.86, d * 0.86, { pitch: 0.2, floor: 0.24, fw: 0.38, fh: 0.66, chance: 0.85 });
-      walls.box(0, shaft, 0, w * 1.04, 0.44, d * 1.04, CREAM);
-      cap(shaft + 0.44, w * 1.04, d * 1.04);
-      for (let side = 0; side < 4; side++) {
-        const a = (side * Math.PI) / 2;
-        const spin = (px: number, py: number, out: number): V3 => {
-          const z = w * 0.52 + out;
-          return [px * Math.cos(a) + z * Math.sin(a), shaft + 0.22 + py, -px * Math.sin(a) + z * Math.cos(a)];
-        };
-        const face = (r: number, out: number, color: Color, mesh: Mesher) => {
-          for (let i = 0; i < 24; i++) {
-            const [p, q] = [(i / 24) * Math.PI * 2, ((i + 1) / 24) * Math.PI * 2];
-            mesh.tri(spin(0, 0, out), spin(Math.cos(p) * r, Math.sin(p) * r, out), spin(Math.cos(q) * r, Math.sin(q) * r, out), color);
-          }
-        };
-        face(0.185, 0.004, BRASS, walls);
-        face(0.16, 0.008, WARM[2], lit);
-        // Hands at midnight on New Year's Eve, near enough.
-        for (const [length, tilt] of [[0.13, -0.12], [0.09, 0.32]]) {
-          const [dx, dy] = [Math.sin(tilt) * length, Math.cos(tilt) * length];
-          const [ox, oy] = [Math.cos(tilt) * 0.011, -Math.sin(tilt) * 0.011];
-          walls.quad(spin(-ox, -oy, 0.012), spin(ox, oy, 0.012), spin(dx + ox, dy + oy, 0.012), spin(dx - ox, dy - oy, 0.012), PANE);
-        }
-      }
-      walls.drum(0, shaft + 0.44, 0, w * 0.66, 0, 0.46, 4, roof, Math.PI / 4);
-      walls.drum(0, h - 0.07, 0, 0.018, 0.01, 0.16, 6, BRASS);
+      // The longest streak gets the clock tower.
+      clock = raiseClockTower(b, { walls, lit, snow }, random);
       top = h + 0.09;
-      solid(w, d, 0.16);
-      solid(w * 1.04, d * 1.04, shaft + 0.44);
+      solid(w + 0.03, d + 0.03, 0.28);
+      solid(w * 0.84, d * 0.84, clock.y - 0.25);
+      solid(w * 1.04, d * 1.04, clock.y + 0.25);
       break;
     }
   }
@@ -360,5 +334,5 @@ export function raise(b: Building, lobby = false): Parts {
     if (!lobby && b.style !== "frosted") walls.box(0, 0, side * front, 0.1, 0.15, 0.024, DOOR);
     walls.box(0, SIGN.y + (lobby ? 0.145 : 0) - SIGN.h / 2 - 0.01, side * front, signWidth, SIGN.h + 0.02, 0.05, BOARD);
   }
-  return { walls: walls.build(), lit: lit.build(), snow: snow.build(), top, solids, front, terrace };
+  return { walls: walls.build(), lit: lit.build(), snow: snow.build(), top, solids, front, terrace, clock };
 }
