@@ -5,12 +5,13 @@ import { yearFacts } from "@/lib/facts";
 import { normaliseGraphQL, type GraphQLUser } from "@/lib/normalise";
 import { sampleYear } from "@/lib/sample";
 import { SPAWN } from "@/lib/stage";
+import { furnish } from "@/lib/street";
 import { blocked, ceilingAt, EDGE, fallSpeed, floorAt, giftSpots, liftAt, slide, terraceAt } from "@/lib/walk";
 import user from "./fixtures/user.json";
 
 describe.each([["sample", sampleYear(2026)], ["busy real user", normaliseGraphQL(user as GraphQLUser, 2026)]])("walking in: %s", (_, data) => {
   const city = buildCity(data);
-  const solids = city.buildings.flatMap((b) => raise(b).solids);
+  const solids = [...city.buildings.flatMap((b) => raise(b).solids), ...furnish(city).solids];
   const road = GROUND_Y + 0.008;
 
   it("lands you on open road", () => expect(blocked(solids, SPAWN.x, SPAWN.z, road)).toBe(false));
@@ -47,7 +48,9 @@ describe.each([["sample", sampleYear(2026)], ["busy real user", normaliseGraphQL
     let at = start;
     for (let i = 0; i < 100; i++) at = slide(solids, at, 0, -0.02, road);
     expect(at.z).toBeGreaterThan(b.z + b.d / 2);
-    const roof = Math.max(...raise(b).solids.map((s) => s.top));
+    // The surface in the middle, rather than a water tank at the back.
+    const over = raise(b).solids.filter((s) => Math.abs(s.x - b.x) < s.w / 2 && Math.abs(s.z - b.z) < s.d / 2);
+    const roof = Math.max(...over.map((s) => s.top));
     expect(floorAt(solids, city, b.x, b.z, roof + 0.5)).toBeCloseTo(roof);
   });
 

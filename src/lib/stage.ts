@@ -21,6 +21,8 @@ export type Stage = {
   deploy: boolean;
   launch: boolean;
   parachute: boolean;
+  /** Resting on a bench. */
+  seated: boolean;
   flight: { x: number; z: number };
   /** Close enough to the train to climb on. */
   canRide: boolean;
@@ -49,6 +51,7 @@ export const newStage = (): Stage => ({
   deploy: false,
   launch: false,
   parachute: false,
+  seated: false,
   flight: { x: 0, z: 0 },
   canRide: false,
   look: { yaw: 0, pitch: 0.3, dragging: false },

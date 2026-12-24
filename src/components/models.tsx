@@ -4,6 +4,7 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { AnimationMixer, Box3, type Mesh, type Object3D } from "three";
+import type { PropKind } from "@/lib/street";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 
 /** The hero is the player. Everyone else is dressed down so the hero stands out. */
@@ -14,7 +15,7 @@ export const NEIGHBOURS: Neighbour[] = ["baker", "skater", "grandpa", "student"]
 export type Clip = "Idle" | "Walk" | "Talk" | "Run" | "Jump" | "Fall" | "Glide" | "Sit" | "Cheer";
 type Prop = "locomotive" | "coach" | "pine" | "street-tree" | "parachute";
 
-export const modelPath = (name: Prop | Person) => `/models/${name}.glb`;
+export const modelPath = (name: Prop | Person | PropKind) => `/models/${name}.glb`;
 
 function enableShadows(object: Object3D) {
   if ((object as Mesh).isMesh) object.castShadow = object.receiveShadow = true;

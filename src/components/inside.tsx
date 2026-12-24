@@ -6,13 +6,14 @@ import * as THREE from "three";
 import type { Audio } from "@/lib/audio";
 import { GROUND_Y, INNER_R, LOT, rng, TRACK_R, type City } from "@/lib/city";
 import type { Stage } from "@/lib/stage";
+import { seatAt, type Seat } from "@/lib/street";
 import { ceilingAt, fallSpeed, floorAt, giftSpots, liftAt, MIN_CHUTE_HEIGHT, nearest, PLAYER_HEIGHT, slide, terraceAt, type Solid, type Terrace } from "@/lib/walk";
 import { Character, Model, NEIGHBOURS, type Clip } from "./models";
 
 /** What the hero should be doing right now. */
 function heroClip(s: Stage): Clip {
   const { speed, vy } = s.player;
-  if (s.mode === "ride") return "Sit";
+  if (s.mode === "ride" || s.seated) return "Sit";
   if (s.parachute) return "Glide";
   if (Math.abs(vy) > 0.001) return vy > 0.1 ? "Jump" : "Fall";
   if (speed > 0.34) return "Run";
@@ -32,8 +33,8 @@ export const CAR_GAP = 0.108;
 type Shared = { city: City; solids: Solid[]; stage: RefObject<Stage>; audio: Audio };
 
 /** The little visitor: moves, jumps, gets thrown about, and rides the train. */
-export function Visitor({ city, solids, terraces, stage, audio, onHud }: Shared & {
-  terraces: Terrace[]; onHud: (hud: Hud) => void;
+export function Visitor({ city, solids, terraces, seats, stage, audio, onHud }: Shared & {
+  terraces: Terrace[]; seats: Seat[]; onHud: (hud: Hud) => void;
 }) {
   const body = useRef<THREE.Group>(null);
   const canopy = useRef<THREE.Group>(null);
@@ -161,6 +162,16 @@ export function Visitor({ city, solids, terraces, stage, audio, onHud }: Shared 
       }
     }
     memo.current.shake = s.shake;
+
+    // Land on a bench and you sit on it. Walk or jump to get up.
+    const seat = s.mode === "walk" && p.vy === 0 && p.speed < 0.06 ? seatAt(seats, p) : undefined;
+    s.seated = Boolean(seat);
+    if (seat) {
+      const ease = 1 - Math.exp(-12 * Math.min(rawDelta, 0.1));
+      p.x += (seat.x - p.x) * ease;
+      p.z += (seat.z - p.z) * ease;
+      p.face += Math.atan2(Math.sin(seat.face - p.face), Math.cos(seat.face - p.face)) * ease;
+    }
 
     group.position.set(p.x, p.y, p.z);
     const air = p.tumble ? Math.sin(p.vy * 1.6) * 0.9 : 0;

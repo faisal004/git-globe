@@ -193,7 +193,11 @@ class Sculpt:
 
 def torso(v):
     a, b = smooth(0.54, 0.66, v.z), smooth(0.70, 0.84, v.z)
-    return {"hips": 1 - a, "spine": a * (1 - b), "chest": a * b}
+    # Skirts of long coats follow the legs, so they fold into a lap when sitting.
+    skirt = 0.96 * (1 - smooth(0.40, 0.53, v.z))
+    left = smooth(-0.07, 0.07, v.x)
+    return {"hips": (1 - a) * (1 - skirt), "thighL": (1 - a) * skirt * left, "thighR": (1 - a) * skirt * (1 - left),
+            "spine": a * (1 - b), "chest": a * b}
 
 
 def limb(names, joints, soft):
@@ -754,10 +758,10 @@ def photograph(rig, name):
     camera.data.lens = 60
     scene.collection.objects.link(camera)
     scene.camera = camera
-    shots = [("front", idle, 0, 25), ("back", idle, 0, 200)]
+    shots = [("front", idle, 0, 25), ("back", idle, 0, 200), ("sit", sit, 0, 50), ("stroll", walk, 0.2, 70)]
     if name == "hero":
         shots += [("face", idle, 0, 12), ("walk", walk, 0.2, 80), ("run", run, 0.2, 60), ("runside", run, 0.45, 90), ("jump", jump, 0, 45),
-                  ("fall", fall, 0, 150), ("glide", glide, 0, 200), ("sit", sit, 0, 50), ("cheer", cheer, 0.25, 20)]
+                  ("fall", fall, 0, 150), ("glide", glide, 0, 200), ("cheer", cheer, 0.25, 20)]
     for label, function, t, angle in shots:
         strike(rig, function, t)
         reach, aim = (1.6, 1.24) if label == "face" else (4.4, 0.85)
@@ -768,24 +772,29 @@ def photograph(rig, name):
         bpy.ops.render.render(write_still=True)
 
 
-for name in ("hero", "baker", "grandpa", "student", "skater"):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.context.scene.render.fps = FPS
-    sculpt = hero() if name == "hero" else neighbour(name)
-    rig = skeleton()
-    body = sculpt.build(name, materials())
-    body.parent = rig
-    body.modifiers.new("Rig", "ARMATURE").object = rig
-    if PREVIEW:
-        photograph(rig, name)
-        for obj in list(bpy.context.scene.objects):
-            if obj.type in {"LIGHT", "CAMERA"}:
-                bpy.data.objects.remove(obj, do_unlink=True)
-    animate(rig, CLIPS if name == "hero" else ("Idle", "Walk", "Talk"))
-    strike(rig, idle, 0)
-    bpy.ops.export_scene.gltf(
-        filepath=str(OUT / f"{name}.glb"), export_format="GLB", export_yup=True,
-        export_animation_mode="NLA_TRACKS", export_anim_single_armature=False, export_force_sampling=True,
-        export_vertex_color="ACTIVE", export_morph=False, export_texcoords=False,
-    )
-    print("CAST", name, len(body.data.vertices), "vertices", sum(len(p.vertices) - 2 for p in body.data.polygons), "triangles")
+def main():
+    for name in ("hero", "baker", "grandpa", "student", "skater"):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.scene.render.fps = FPS
+        sculpt = hero() if name == "hero" else neighbour(name)
+        rig = skeleton()
+        body = sculpt.build(name, materials())
+        body.parent = rig
+        body.modifiers.new("Rig", "ARMATURE").object = rig
+        if PREVIEW:
+            photograph(rig, name)
+            for obj in list(bpy.context.scene.objects):
+                if obj.type in {"LIGHT", "CAMERA"}:
+                    bpy.data.objects.remove(obj, do_unlink=True)
+        animate(rig, CLIPS if name == "hero" else ("Idle", "Walk", "Talk", "Sit"))
+        strike(rig, idle, 0)
+        bpy.ops.export_scene.gltf(
+            filepath=str(OUT / f"{name}.glb"), export_format="GLB", export_yup=True,
+            export_animation_mode="NLA_TRACKS", export_anim_single_armature=False, export_force_sampling=True,
+            export_vertex_color="ACTIVE", export_morph=False, export_texcoords=False,
+        )
+        print("CAST", name, len(body.data.vertices), "vertices", sum(len(p.vertices) - 2 for p in body.data.polygons), "triangles")
+
+
+if __name__ == "__main__":
+    main()

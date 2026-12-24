@@ -39,6 +39,13 @@ export class Mesher {
     this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], color);
   }
 
+  /** A box you can see from below, for ledges, balconies and awnings. */
+  ledge(x: number, y: number, z: number, w: number, h: number, d: number, color: Color) {
+    this.box(x, y, z, w, h, d, color);
+    const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], color);
+  }
+
   /** Cylinder, cone or pyramid, depending on radii and sides. */
   drum(x: number, y: number, z: number, r0: number, r1: number, h: number, sides: number, color: Color, turn = 0) {
     const at = (r: number, yy: number, i: number): V3 => {
@@ -77,11 +84,24 @@ const SNOW = new Color("#ffffff");
 const BRASS = new Color("#d6a548");
 const WARM = ["#ffd58a", "#ffc46b", "#ffe3b0", "#ffb35c"].map((c) => new Color(c));
 
-export type Parts = { walls: BufferGeometry; lit: BufferGeometry; snow: BufferGeometry; top: number; solids: Solid[]; front: number; terrace?: Terrace; clock?: Clock };
+export type Parts = { walls: BufferGeometry; lit: BufferGeometry; snow: BufferGeometry; top: number; solids: Solid[]; front: number; sign: number; terrace?: Terrace; clock?: Clock };
 
 const DOOR = new Color("#4a2a24");
+const TIMBER = new Color("#8a5a3a");
+const BRICK = new Color("#9d5a43");
+const LEAF = new Color("#2f5d3f");
+const METAL = new Color("#8b949c");
+const AWNINGS = ["#c9362c", "#1f6f68", "#2f5d3f", "#d58a2a", "#34507c"].map((c) => new Color(c));
 const BOARD = new Color("#1d2338");
-export const SIGN = { y: 0.2, h: 0.07, width: (b: Building) => Math.min(0.56, b.w * 0.92) };
+export const SIGN = { h: 0.07, width: (b: Building) => Math.min(0.56, b.w * 0.92) };
+
+/** Signs sit above the door, or as high as a low house allows. */
+function signHeight(b: Building, lobby: boolean) {
+  if (lobby) return 0.345;
+  if (b.style === "spire" || b.style === "frosted") return 0.2;
+  const wall = b.style === "house" ? b.h - Math.min(0.32, b.h * 0.45) : b.h;
+  return Math.min(0.285, wall - 0.045);
+}
 
 export function raiseCity(city: City) {
   const distance = (building: Building) => Math.hypot(building.x - SPAWN.x, building.z - SPAWN.z);
@@ -104,6 +124,18 @@ export function raise(b: Building, lobby = false): Parts {
   const base = new Color(b.color);
   const { h, w, d } = b;
   const lobbyHeight = lobby ? 0.29 : 0;
+  const sign = signHeight(b, lobby);
+  const trim = base.clone().lerp(CREAM, 0.62);
+  const shade = base.clone().multiplyScalar(0.62);
+
+  /** A block standing out from one side of the building: u across, `out` from the middle. */
+  const jut = (side: number, u: number, y: number, out: number, bw: number, bh: number, bd: number, color: Color, mesh = walls) => {
+    const at = out + bd / 2;
+    if (side === 0) mesh.ledge(u, y, at, bw, bh, bd, color);
+    else if (side === 1) mesh.ledge(at, y, -u, bd, bh, bw, color);
+    else if (side === 2) mesh.ledge(-u, y, -at, bw, bh, bd, color);
+    else mesh.ledge(-at, y, u, bd, bh, bw, color);
+  };
 
   const window_ = (a: V3, c: V3, e: V3, f: V3, chance: number) => {
     if (random() < chance) lit.quad(a, c, e, f, WARM[Math.floor(random() * WARM.length)]);
@@ -129,13 +161,46 @@ export function raise(b: Building, lobby = false): Parts {
           const u = -span / 2 + 0.03 + cell * (c + 0.5);
           const y = y0 + 0.05 + floor * (f + 0.5);
           const [hw, hh] = [(cell * fw) / 2, (floor * fh) / 2];
+          // The street front belongs to the shop.
+          if (side % 2 === 0 && y0 < 0.2 && !lobby && b.style !== "spire" && y - hh < sign + 0.05) continue;
           window_(place(u - hw, y - hh), place(u + hw, y - hh), place(u + hw, y + hh), place(u - hw, y + hh), chance);
+          // Sill, lintel and glazing bars.
+          jut(side, u, y - hh - 0.012, out - gap, hw * 2 + 0.022, 0.012, 0.017, trim);
+          jut(side, u, y + hh, out - gap, hw * 2 + 0.014, 0.011, 0.012, trim);
+          jut(side, u, y - hh, out, 0.0045, hh * 2, 0.004, shade);
+          if (fh > 0.6) jut(side, u, y + hh * 0.25, out, hw * 2, 0.0045, 0.004, shade);
+          if (side % 2 === 0 && f > 0 && y > sign + 0.12 && random() < 0.13) {
+            // A little balcony, some with a box of greenery.
+            const wide = hw * 2 + 0.036;
+            jut(side, u, y - hh - 0.02, out - gap, wide, 0.012, 0.055, STONE);
+            jut(side, u, y - hh + 0.044, out + 0.046, wide, 0.006, 0.006, PANE);
+            for (let k = 0; k <= 4; k++) jut(side, u + (k / 4 - 0.5) * (wide - 0.006), y - hh - 0.008, out + 0.047, 0.0035, 0.054, 0.0035, PANE);
+            for (const k of [-1, 1]) jut(side, u + (k * (wide - 0.005)) / 2, y - hh + 0.044, out - gap, 0.005, 0.006, 0.05, PANE);
+            if (random() < 0.6) jut(side, u, y - hh - 0.008, out + 0.022, wide * 0.8, 0.03, 0.022, LEAF);
+          }
         }
+        // A shallow band at every floor.
+        if (f > 0) jut(side, 0, y0 + 0.05 + floor * f - 0.005, out - gap, span, 0.009, 0.008, trim);
+      }
+      // Piers at the corners.
+      for (const k of [-1, 1]) jut(side, k * (span / 2 - 0.014), y0, out - gap, 0.028, height, 0.011, trim);
+    }
+  };
+  const cap = (y: number, bw: number, bd: number, x = 0, z = 0) => {
+    snow.box(x, y, z, bw * 0.97, 0.035, bd * 0.97, SNOW);
+    if (b.style === "frosted" || b.style === "spire") return;
+    // A cornice on brackets, with icicles.
+    walls.ledge(x, y - 0.03, z, bw + 0.022, 0.014, bd + 0.022, shade);
+    walls.ledge(x, y - 0.016, z, bw + 0.044, 0.02, bd + 0.044, trim);
+    const count = Math.max(4, Math.round(bw / 0.07));
+    for (const side of [1, -1]) {
+      for (let i = 0; i < count; i++) {
+        const u = x + ((i + 0.5) / count - 0.5) * bw;
+        walls.ledge(u, y - 0.05, z + side * (bd / 2 + 0.007), 0.014, 0.022, 0.014, trim);
+        if (random() < 0.5) snow.drum(u + 0.02, y - 0.016 - 0.03 * random() - 0.008, z + side * (bd / 2 + 0.02), 0.0005, 0.004, 0.038, 4, SNOW);
       }
     }
   };
-  const cap = (y: number, bw: number, bd: number, x = 0, z = 0) =>
-    snow.box(x, y, z, bw * 0.97, 0.035, bd * 0.97, SNOW);
 
   // What the building feels like to someone walking into it, or standing on it.
   const solids: Solid[] = [];
@@ -147,10 +212,10 @@ export function raise(b: Building, lobby = false): Parts {
   if (lobby) {
     const atriumWidth = Math.min(0.31, w * 0.58);
     const pierWidth = (w - atriumWidth) / 2;
-    const trim = base.clone().lerp(STONE, 0.5);
+    const pier = base.clone().lerp(STONE, 0.5);
     for (const side of [-1, 1]) {
       const x = side * (atriumWidth + pierWidth) / 2;
-      walls.box(x, 0, 0, pierWidth, lobbyHeight, d, trim);
+      walls.box(x, 0, 0, pierWidth, lobbyHeight, d, pier);
       solids.push({ x: b.x + x, z: b.z, w: pierWidth, d, top: GROUND_Y + lobbyHeight });
       for (const end of [-1, 1]) {
         walls.box(x, 0.045, end * (d / 2 + 0.003), pierWidth * 0.77, 0.175, 0.008, PANE);
@@ -327,12 +392,93 @@ export function raise(b: Building, lobby = false): Parts {
       lit.box(side * (lobby ? 0.18 : 0.075), 0.1, front + 0.024, 0.016, 0.085, 0.009, WARM[2]);
     }
     top = Math.max(h, y + 0.104);
+
+    // Rooftop clutter along the back, out of the way of the jump.
+    const back = -depth * 0.34;
+    const clutter = (cx: number, cw: number, height: number, cd: number) =>
+      solids.push({ x: b.x + cx, z: b.z + back, w: cw, d: cd, top: deck.top + height, bottom: deck.top });
+    const left = x - width * 0.3;
+    walls.box(left, y + 0.015, back, 0.1, 0.055, 0.075, METAL);
+    walls.box(left, y + 0.07, back, 0.106, 0.006, 0.081, STONE);
+    for (let i = 0; i < 5; i++) walls.box(left - 0.036 + i * 0.018, y + 0.023, back + 0.038, 0.007, 0.038, 0.002, PANE);
+    clutter(left, 0.1, 0.06, 0.075);
+    const right = x + width * 0.28;
+    if (h > 1.1) {
+      // A timber water tank on legs.
+      for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) walls.box(right + lx * 0.032, y + 0.015, back + lz * 0.032, 0.008, 0.06, 0.008, PANE);
+      walls.box(right, y + 0.073, back, 0.084, 0.007, 0.084, PANE);
+      walls.drum(right, y + 0.08, back, 0.046, 0.043, 0.085, 14, TIMBER);
+      for (const band of [0.012, 0.042, 0.07]) walls.drum(right, y + 0.08 + band, back, 0.0475, 0.0475, 0.005, 14, PANE);
+      walls.drum(right, y + 0.165, back, 0.052, 0, 0.04, 14, PANE);
+      snow.drum(right, y + 0.172, back, 0.046, 0, 0.038, 14, SNOW);
+      clutter(right, 0.09, 0.2, 0.09);
+    } else {
+      walls.box(right, y + 0.015, back, 0.055, 0.1, 0.055, BRICK);
+      walls.box(right, y + 0.115, back, 0.066, 0.012, 0.066, trim);
+      for (const k of [-1, 1]) walls.drum(right + k * 0.013, y + 0.127, back, 0.009, 0.008, 0.022, 8, DOOR);
+      clutter(right, 0.06, 0.13, 0.06);
+    }
+    walls.drum(x, y + 0.015, back, 0.003, 0.002, 0.2, 5, PANE);
+    for (const [i, span] of [0.07, 0.055, 0.04].entries()) walls.box(x, y + 0.13 + i * 0.03, back, span, 0.003, 0.003, PANE);
   }
 
   const signWidth = SIGN.width(b) + 0.02;
-  for (const side of [1, -1]) {
-    if (!lobby && b.style !== "frosted") walls.box(0, 0, side * front, 0.1, 0.15, 0.024, DOOR);
-    walls.box(0, SIGN.y + (lobby ? 0.145 : 0) - SIGN.h / 2 - 0.01, side * front, signWidth, SIGN.h + 0.02, 0.05, BOARD);
+  const board = sign - SIGN.h / 2 - 0.01;
+  for (const side of [0, 2]) {
+    if (!lobby && b.style !== "frosted" && b.style !== "spire") {
+      const doorTop = Math.min(0.2, board - 0.012);
+      const awning = AWNINGS[b.seed % AWNINGS.length];
+      // Recessed door with a frame, panels, handle and step.
+      jut(side, 0, 0, front, 0.142, 0.012, 0.045, STONE);
+      jut(side, 0, 0.012, front, 0.102, doorTop - 0.012, 0.008, DOOR);
+      for (const k of [-1, 1]) jut(side, k * 0.057, 0.012, front, 0.014, doorTop - 0.006, 0.02, trim);
+      jut(side, 0, doorTop, front, 0.142, 0.012, 0.026, trim);
+      jut(side, 0, doorTop * 0.52, front + 0.008, 0.066, doorTop * 0.36, 0.003, WARM[b.seed % 4], lit);
+      jut(side, 0, doorTop * 0.52, front + 0.011, 0.004, doorTop * 0.36, 0.003, DOOR);
+      for (const k of [-1, 1]) jut(side, k * 0.021, 0.03, front + 0.008, 0.03, doorTop * 0.34, 0.004, shade);
+      jut(side, 0.036, doorTop * 0.44, front + 0.008, 0.006, 0.014, 0.008, BRASS);
+      if (b.style !== "round" && b.style !== "slim") {
+        // Shop windows with something on display.
+        const room = b.w / 2 - 0.095;
+        const middle = 0.08 + room / 2;
+        for (const k of [-1, 1]) {
+          const u = k * middle;
+          jut(side, u, 0.012, front, room, 0.045, 0.016, shade);
+          jut(side, u, 0.057, front, room, 0.009, 0.026, trim);
+          jut(side, u, 0.066, front, room - 0.012, doorTop - 0.066, 0.003, WARM[(b.seed + 1) % 4], lit);
+          for (const p of [-0.5, -0.17, 0.17, 0.5]) jut(side, u + p * (room - 0.008), 0.066, front, 0.007, doorTop - 0.066, 0.013, trim);
+          jut(side, u, doorTop - 0.034, front, room, 0.005, 0.011, trim);
+          for (let i = 0; i < 6; i++) {
+            const tall = 0.012 + random() * 0.034;
+            jut(side, u + ((i + 0.5) / 6 - 0.5) * (room - 0.03), 0.066, front + 0.003, 0.013, tall, 0.005, AWNINGS[Math.floor(random() * 5)]);
+          }
+        }
+        // A striped awning under the sign.
+        const reach = 0.075;
+        const [x0, x1] = [-b.w * 0.47, b.w * 0.47];
+        const stripes = 2 * Math.round((x1 - x0) / 0.085) + 1;
+        const flip = side === 0 ? 1 : -1;
+        const at = (u: number, y: number, out: number): V3 => [flip * u, y, flip * (front + out)];
+        const [high, low] = [board - 0.002, board - 0.042];
+        for (let i = 0; i < stripes; i++) {
+          const [l, r] = [x0 + ((x1 - x0) * i) / stripes, x0 + ((x1 - x0) * (i + 1)) / stripes];
+          const tint = i % 2 ? CREAM : awning;
+          const under = tint.clone().multiplyScalar(0.6);
+          walls.quad(at(l, low, reach), at(r, low, reach), at(r, high, 0.01), at(l, high, 0.01), tint);
+          walls.quad(at(r, low - 0.001, reach), at(l, low - 0.001, reach), at(l, high - 0.001, 0.01), at(r, high - 0.001, 0.01), under);
+          walls.quad(at(l, low - 0.012, reach), at(r, low - 0.012, reach), at(r, low, reach), at(l, low, reach), tint);
+          walls.tri(at(l, low - 0.012, reach), at((l + r) / 2, low - 0.022, reach), at(r, low - 0.012, reach), tint);
+        }
+      }
+      // Wall lanterns at the edges of the shop front.
+      for (const k of [-1, 1]) {
+        jut(side, k * (b.w / 2 - 0.018), sign - 0.01, front, 0.006, 0.006, 0.03, PANE);
+        jut(side, k * (b.w / 2 - 0.018), sign - 0.044, front + 0.016, 0.016, 0.03, 0.016, WARM[1], lit);
+        jut(side, k * (b.w / 2 - 0.018), sign - 0.014, front + 0.013, 0.022, 0.005, 0.022, PANE);
+      }
+    }
+    jut(side, 0, board, front - 0.025, signWidth, SIGN.h + 0.02, 0.05, BOARD);
+    jut(side, 0, board + SIGN.h + 0.02, front - 0.02, signWidth + 0.016, 0.008, 0.055, BRASS);
   }
-  return { walls: walls.build(), lit: lit.build(), snow: snow.build(), top, solids, front, terrace, clock };
+  return { walls: walls.build(), lit: lit.build(), snow: snow.build(), top, solids, front, sign, terrace, clock };
 }

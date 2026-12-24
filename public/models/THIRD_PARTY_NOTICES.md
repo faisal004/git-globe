@@ -1,6 +1,8 @@
 # Git Globe model credits
 
-Leo and Mia are derived from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) through [Avatar Studio](https://github.com/memoriesrohit/avatar-studio/blob/main/THIRD_PARTY_NOTICES.md). Git Globe uses the original smart outfits and idle, walk, and talk clips. The meshes and textures were prepared for the game in Blender.
+The hero, the neighbours and the street furniture are original, made for Git Globe by the scripts in `assets/blender/`.
+
+Leo and Mia are derived from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) through [Avatar Studio](https://github.com/memoriesrohit/avatar-studio/blob/main/THIRD_PARTY_NOTICES.md). They are no longer shown in the game. The files use the original smart outfits and idle, walk, and talk clips. The meshes and textures were prepared for the game in Blender.
 
 ## Microsoft Rocketbox Avatar Library
 

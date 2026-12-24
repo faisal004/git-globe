@@ -32,7 +32,7 @@ Lit entrances mark rooftop lifts. Walk into the open lobbies to meet residents. 
 
 You play the hero: goggles, red scarf, and a parachute pack with a contribution graph on the back. The neighbours are dressed down so the hero stands out. The clock tower shows your own time and strikes the hour.
 
-The cast, train, trees and parachute are Blender models. `assets/blender/build_cast.py` sculpts, rigs and animates every character. The [model credits](public/models/THIRD_PARTY_NOTICES.md) and [Blender export scripts](assets/blender/) are included.
+The cast, train, trees and parachute are Blender models. `assets/blender/build_cast.py` sculpts, rigs and animates every character, and `assets/blender/build_street.py` makes the cafe, stalls, benches and lamps. The [model credits](public/models/THIRD_PARTY_NOTICES.md) and [Blender export scripts](assets/blender/) are included.
 
 ## GitHub token
 
@@ -57,7 +57,8 @@ Each year is cached for 6 hours.
 | Clock tower | Longest streak. The clock shows the viewer's own time |
 | Trees | Active weeks |
 | Train | Always running. Pull requests add carriages |
-| Street lamps | Code reviews add extra ones |
+| Street lamps | Code reviews add extra ones around the railway |
+| Cafes, market, fountain, parks | The lots without a building |
 | Ice blocks | Private contributions |
 
 ## Where things are
@@ -66,6 +67,7 @@ Each year is cached for 6 hours.
 - `src/lib/city.ts`: turns a year into a layout. The same person and year always give the same city
 - `src/lib/architecture.ts`: the building shapes
 - `src/lib/clock-tower.ts`, `src/components/clock-tower.tsx`: the clock tower, and its hands and bell
+- `src/lib/street.ts`, `src/components/street.tsx`: cafes, markets, benches and who sits where
 - `src/lib/seasons.ts`: colours for each month
 - `src/lib/walk.ts`: walls, floors and where the gifts go
 - `src/lib/facts.ts`: what the gifts say

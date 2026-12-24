@@ -12,8 +12,10 @@ import type { Audio } from "@/lib/audio";
 import { builtBy, GLASS_R, GROUND_Y, INNER_R, LOT, PAD, TRACK_R, type Building, type City } from "@/lib/city";
 import { emptySeason, seasonAt, type Season } from "@/lib/seasons";
 import type { Stage } from "@/lib/stage";
+import { furnish } from "@/lib/street";
 import { clearance, type Solid } from "@/lib/walk";
 import { CAR_GAP, Fireworks, Gifts, Townsfolk, useLook, Visitor, type Hud } from "./inside";
+import { Street } from "./street";
 import { ClockTower } from "./clock-tower";
 import { Model, modelPath } from "./models";
 
@@ -91,7 +93,8 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
   const parts = useMemo(() => raiseCity(city), [city]);
   const terraces = useMemo(() => parts.flatMap(({ terrace }) => terrace ? [terrace] : []), [parts]);
   const lobbies = useMemo(() => terraces.filter((terrace) => terrace.lobby), [terraces]);
-  const solids = useMemo(() => parts.flatMap((part) => part.solids), [parts]);
+  const street = useMemo(() => furnish(city), [city]);
+  const solids = useMemo(() => [...parts.flatMap((part) => part.solids), ...street.solids], [parts, street]);
   const signs = useMemo(() => paintSigns(city.buildings), [city]);
   useEffect(() => () => {
     signs.dispose();
@@ -105,7 +108,7 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
   const flakeColor = useRef(new THREE.Color("#fff"));
   const season = useMemo(emptySeason, []);
   const signMaterial = useMemo(() => new THREE.MeshBasicMaterial({ map: signs, clippingPlanes: GROUND_CLIP }), [signs]);
-  const work = useMemo(() => ({ day: -1, wobble: 0, night: 0, a: new THREE.Color(), b: new THREE.Color() }), []);
+  const work = useMemo(() => ({ day: -1, frame: 0, wobble: 0, night: 0, a: new THREE.Color(), b: new THREE.Color() }), []);
   const { gl } = useThree();
   const contact = useMemo(contactShadow, []);
 
@@ -120,6 +123,9 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
   useFrame(({ clock }, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
     const s = stage.current;
+    // Shadows move slowly enough to redraw on every other frame.
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = work.frame++ % 2 === 0;
     if (s.playing) {
       s.t = Math.min(1, s.t + Math.min(rawDelta, 0.5) / BUILD_SECONDS);
       if (s.t === 1) {
@@ -210,11 +216,11 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
           />
         ))}
         <Trees city={city} stage={stage} />
-        <Lamps city={city} materials={materials} />
+        <Street layout={street} stage={stage} glow={materials.bulb} />
         <Train cars={city.trainCars} stage={stage} />
         <Townsfolk city={city} stage={stage} lobbies={lobbies} />
         <Gifts city={city} stage={stage} count={gifts} found={found} onFind={onFind} />
-        <Visitor city={city} solids={solids} terraces={terraces} stage={stage} audio={audio} onHud={onHud} />
+        <Visitor city={city} solids={solids} terraces={terraces} seats={street.seats} stage={stage} audio={audio} onHud={onHud} />
         <Fireworks stage={stage} audio={audio} />
         <pointLight ref={glow} position={[0, 0.9, 0]} color="#ffd2a1" distance={8} decay={1.8} />
         <Snow stage={stage} color={flakeColor} />
@@ -281,11 +287,11 @@ function Tower({ building, parts, sign, materials, stage, audio, lastDay, select
       <mesh geometry={parts.lit} material={materials.lit} />
       {parts.clock && <ClockTower clock={parts.clock} stage={stage} audio={audio} clip={GROUND_CLIP} />}
       {[1, -1].map((side) => (
-        <mesh key={side} geometry={board} material={sign.material} position={[0, SIGN.y + (parts.terrace?.lobby ? 0.145 : 0), side * (parts.front + 0.0265)]} rotation-y={side < 0 ? Math.PI : 0} />
+        <mesh key={side} geometry={board} material={sign.material} position={[0, parts.sign, side * (parts.front + 0.0265)]} rotation-y={side < 0 ? Math.PI : 0} />
       ))}
       <mesh geometry={parts.snow} material={materials.snowcap} receiveShadow />
       {Array.from({ length: beacons }, (_, i) => (
-        <mesh key={i} material={materials.star} position={[(i - (beacons - 1) / 2) * 0.1, parts.top + 0.07, 0]}>
+        <mesh key={i} material={materials.star} position={[(i - (beacons - 1) / 2) * 0.1, parts.top + (parts.terrace ? 0.36 : 0.07), 0]}>
           <octahedronGeometry args={[0.042]} />
         </mesh>
       ))}
@@ -431,19 +437,6 @@ function Trees({ city, stage }: { city: City; stage: RefObject<Stage> }) {
       args={[part.geometry, part.material, trees.length]} castShadow frustumCulled={false} dispose={null}
     />
   )));
-}
-
-function Lamps({ city, materials }: { city: City; materials: Materials }) {
-  return city.lamps.map((lamp, i) => (
-    <group key={i} position={[lamp.x, GROUND_Y, lamp.z]}>
-      <mesh material={materials.iron} position-y={0.17}>
-        <cylinderGeometry args={[0.006, 0.01, 0.34, 6]} />
-      </mesh>
-      <mesh material={materials.bulb} position-y={0.36}>
-        <sphereGeometry args={[0.028, 12, 10]} />
-      </mesh>
-    </group>
-  ));
 }
 
 const PUFFS = 16;
@@ -898,6 +891,9 @@ function CameraRig({ stage, solids }: { stage: RefObject<Stage>; solids: Solid[]
       view.room = room < view.room ? room : THREE.MathUtils.damp(view.room, room, 4, delta);
       view.in.set(...direction).multiplyScalar(view.room).add(view.inLook);
       view.in.y = Math.max(view.in.y, GROUND_Y + 0.05);
+      // With a wall right behind you, rise above the hero's head instead of pressing into the hero's face.
+      const rise = Math.max(0, 0.34 - view.room) * 1.25;
+      if (rise > 0) view.in.y += Math.max(0, clearance(solids, [view.in.x, view.in.y, view.in.z], [0, 1, 0], rise) - 0.02);
 
       // Stand still during the fireworks and the camera rises over the rooftops.
       const busy = p.speed > 0.05 || s.look.dragging || s.shake > 0.3;

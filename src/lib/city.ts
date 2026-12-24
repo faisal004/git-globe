@@ -34,11 +34,20 @@ export type Building = {
 
 export type Tree = { x: number; z: number; s: number; pine: boolean; day: number };
 export type Lamp = { x: number; z: number };
+/** What fills a lot that has no building. */
+export type Square = { x: number; z: number; kind: "cafe" | "plaza" | "market" | "park" };
+
+/** Always kept free, close to where you land: a cafe, a fountain and a market. */
+const COMMONS: Square[] = [
+  { x: LOT, z: LOT * 2, kind: "cafe" }, { x: 0, z: LOT * 3, kind: "plaza" }, { x: -LOT, z: LOT * 3, kind: "market" },
+];
+const commonAt = (lot: { x: number; z: number }) => COMMONS.find((c) => c.x === lot.x && c.z === lot.z);
 
 export type City = {
   seed: number;
   buildings: Building[];
   lots: { x: number; z: number }[];
+  squares: Square[];
   trees: Tree[];
   lamps: Lamp[];
   trainCars: number;
@@ -142,7 +151,7 @@ export function buildCity(data: YearData): City {
   // Tallest near the middle, with enough shuffle that it doesn't look like a graph.
   // The lots right in front of the clock tower go to small repos, so you can always read the time.
   const order = lots
-    .map((lot) => ({ lot, key: lot.r + random() * 1.1 + (data.streak && lot.x === 0 && lot.z > 0 ? 2.2 : 0) }))
+    .map((lot) => ({ lot, key: lot.r + random() * 1.1 + (data.streak && lot.x === 0 && lot.z > 0 ? 2.2 : 0) + (commonAt(lot) ? 100 : 0) }))
     .sort((a, b) => a.key - b.key)
     .map(({ lot }) => lot);
 
@@ -150,7 +159,7 @@ export function buildCity(data: YearData): City {
   const calendarGrowth = growthFrom(data.days, lastDay);
   const frostedCount =
     data.privateCount > 0 ? Math.min(7, Math.ceil(Math.log2(1 + data.privateCount / 12))) || 1 : 0;
-  const shown = data.repos.slice(0, order.length - frostedCount);
+  const shown = data.repos.slice(0, order.length - frostedCount - COMMONS.length);
 
   const plans = [
     ...shown.map((repo) => ({
@@ -223,17 +232,27 @@ export function buildCity(data: YearData): City {
   // One tree for each week with a contribution, planted that week.
   const weeks = new Set<number>();
   for (const day of data.days) if (day.count > 0) weeks.add(Math.floor(dayOfYear(day.date) / 7));
-  const free = order.slice(plans.length);
+  const squares: Square[] = order.slice(plans.length).map((lot, i) => {
+    const { x, z } = lot;
+    // Quiet years have room to spare, so they get a second cafe and market.
+    return commonAt(lot) ?? { x, z, kind: i === 1 ? "cafe" : i === 4 ? "market" : "park" };
+  });
+  // Up to three trees in each park, clear of the benches. The rest ring the railway.
+  const plots = squares
+    .filter((square) => square.kind === "park")
+    .flatMap(({ x, z }) => [[-0.29, -0.13], [0.29, -0.17], [-0.3, 0.18]].map(([dx, dz]) => ({ x: x + dx, z: z + dz })));
+  const inPark = Math.min(plots.length, Math.ceil(weeks.size / 2));
+  const around = Math.max(1, weeks.size - inPark);
   const trees: Tree[] = [...weeks].map((week, i) => {
-    const inLot = free.length > 0 && i % 3 !== 0;
-    const lot = inLot ? free[Math.floor(random() * free.length)] : null;
-    const angle = i * 2.39996 + random() * 0.3;
+    const plot = i % 2 === 0 && i / 2 < inPark ? plots[i / 2] : null;
+    const onRing = i - Math.min(inPark, Math.ceil(i / 2));
+    const angle = ((onRing + random() * 0.5) / around) * Math.PI * 2;
     const r = 4.42 + random() * 0.14;
     return {
-      x: lot ? lot.x + (random() - 0.5) * 0.66 : Math.cos(angle) * r,
-      z: lot ? lot.z + (random() - 0.5) * 0.66 : Math.sin(angle) * r,
-      s: (lot ? 0.8 : 0.62) + random() * 0.35,
-      pine: random() < 0.45,
+      x: plot ? plot.x + (random() - 0.5) * 0.05 : Math.cos(angle) * r,
+      z: plot ? plot.z + (random() - 0.5) * 0.05 : Math.sin(angle) * r,
+      s: (plot ? 0.5 : 0.62) + random() * (plot ? 0.2 : 0.35),
+      pine: random() < 0.62,
       day: week * 7 + 3,
     };
   });
@@ -249,6 +268,7 @@ export function buildCity(data: YearData): City {
     seed,
     buildings,
     lots: [{ x: 0, z: 0 }, ...lots.map(({ x, z }) => ({ x, z }))],
+    squares,
     trees,
     lamps,
     trainCars: Math.min(10, 3 + (data.pullRequests ? Math.floor(Math.log2(1 + data.pullRequests)) : 0)),
