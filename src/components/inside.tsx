@@ -50,8 +50,8 @@ export function Visitor({ city, solids, terraces, seats, stage, audio, onHud }: 
     if (shadow.current) shadow.current.visible = group.visible && s.mode !== "ride";
     if (!group.visible) return;
     if (s.mode === "ride") {
-      // Sitting on the roof of the first carriage.
-      const a = s.train + CAR_GAP;
+      // Sitting on the front edge of the first carriage's roof, boots over the platform.
+      const a = s.train + CAR_GAP - 0.165 / TRACK_R;
       p.x = Math.cos(a) * TRACK_R;
       p.z = Math.sin(a) * TRACK_R;
       p.y = GROUND_Y + 0.216;

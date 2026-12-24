@@ -439,11 +439,37 @@ function Trees({ city, stage }: { city: City; stage: RefObject<Stage> }) {
   )));
 }
 
-const PUFFS = 16;
+const PUFFS = 22;
+
+/** Steam that is thick in the middle, soft at the rim, and thins as each puff grows. */
+function steamMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying float facing;
+      varying float fade;
+      void main() {
+        vec4 at = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec3 n = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+        facing = max(dot(n, normalize(-at.xyz)), 0.0);
+        fade = 1.0 - smoothstep(0.45, 2.1, length(instanceMatrix[0].xyz));
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: `
+      varying float facing;
+      varying float fade;
+      void main() {
+        gl_FragColor = vec4(1.0, 0.95, 0.9, facing * facing * facing * fade * 0.42);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 
 function Train({ cars, stage }: { cars: number; stage: RefObject<Stage> }) {
   const group = useRef<THREE.Group>(null);
   const steam = useRef<THREE.InstancedMesh>(null);
+  const puff = useMemo(steamMaterial, []);
   const temp = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ clock }) => {
     const { train } = stage.current;
@@ -454,7 +480,7 @@ function Train({ cars, stage }: { cars: number; stage: RefObject<Stage> }) {
       const a = train - 0.035 + age * 0.21;
       const r = TRACK_R - age * 0.12;
       temp.position.set(Math.cos(a) * r, GROUND_Y + 0.265 + age * 0.43, Math.sin(a) * r);
-      temp.scale.setScalar(0.4 + Math.sin(age * Math.PI) * 1.1);
+      temp.scale.setScalar(0.4 + Math.sqrt(age) * 1.7);
       temp.updateMatrix();
       steam.current?.setMatrixAt(i, temp.matrix);
     }
@@ -472,9 +498,8 @@ function Train({ cars, stage }: { cars: number; stage: RefObject<Stage> }) {
           );
         })}
       </group>
-      <instancedMesh ref={steam} args={[undefined, undefined, PUFFS]} frustumCulled={false} raycast={() => null}>
+      <instancedMesh ref={steam} args={[undefined, puff, PUFFS]} frustumCulled={false} raycast={() => null}>
         <icosahedronGeometry args={[0.045, 2]} />
-        <meshBasicMaterial color="#fff6f0" transparent opacity={0.17} depthWrite={false} />
       </instancedMesh>
     </>
   );
