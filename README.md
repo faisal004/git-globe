@@ -34,19 +34,22 @@ You play the hero: goggles, red scarf, and a parachute pack with a contribution 
 
 The cast, train, trees and parachute are Blender models. `assets/blender/build_cast.py` sculpts, rigs and animates every character, and `assets/blender/build_street.py` makes the cafe, stalls, benches and lamps. The [model credits](public/models/THIRD_PARTY_NOTICES.md) and [Blender export scripts](assets/blender/) are included.
 
-## GitHub token
+## GitHub data
 
-Copy `.env.example` to `.env.local` and set `GITHUB_TOKEN`. A token with no scopes is enough.
+No token or sign-in is needed. Everything comes from public GitHub:
 
-| | With a token | Without |
-| --- | --- | --- |
-| Repos | Up to 100, including other people's | The 12 most recently pushed of the user's own |
-| Building growth | Follows each repo's own commit dates | Follows the overall calendar |
-| Extra carriages and lamps, ice blocks | Yes | No |
-| Limits | GitHub's hourly GraphQL allowance | A few new users per hour |
+- the contribution calendar on the profile page
+- the list of public repos, for stars and languages
+- commit search, for commits and their dates in any public repo, including other people's
+- pull request search, for the train's carriages
+
+GitHub allows each address 10 searches a minute and 60 other requests an hour. A globe usually takes 3 to 6 searches and a few
+of the others. When the server has used its share, the visitor's browser loads the repos with its own. Only complete globes are
+cached, for 6 hours. Commit search leaves out forks. Years with more than 500 commits are read from the user's own repos only.
+
+Setting `GITHUB_TOKEN` is optional. It raises those limits and adds code reviews and a count of private contributions.
 
 Private repos are only ever counted. Their names are dropped in `src/lib/normalise.ts`, and a test covers it.
-Each year is cached for 6 hours.
 
 ## What the city means
 
@@ -63,7 +66,9 @@ Each year is cached for 6 hours.
 
 ## Where things are
 
-- `src/lib/github.ts`: fetching and caching
+- `src/lib/github.ts`: the calendar and caching
+- `src/lib/public-github.ts`: repos and commits, on the server or in the browser
+- `src/components/fill-in.tsx`: loads the repos in the browser when the server could not
 - `src/lib/city.ts`: turns a year into a layout. The same person and year always give the same city
 - `src/lib/architecture.ts`: the building shapes
 - `src/lib/clock-tower.ts`, `src/components/clock-tower.tsx`: the clock tower, and its hands and bell
@@ -77,6 +82,11 @@ Each year is cached for 6 hours.
 - `src/components/globe.tsx`: the page around it, and the controls
 - `src/lib/postcard.ts`: the drawing in link previews
 
-## Before you deploy
+## Deploy to Cloudflare Workers
 
-Set `GITHUB_TOKEN` and `NEXT_PUBLIC_SITE_URL`. Every new username costs a GitHub request, so add rate limiting per visitor at your host.
+`npm run preview` builds the site and runs it in Cloudflare's runtime on your machine.
+
+1. Sign in with `npx wrangler login`.
+2. Run `NEXT_PUBLIC_SITE_URL=https://your-address npm run deploy`. The address goes into share links and preview images at build time.
+
+The settings are in `wrangler.jsonc` and `open-next.config.ts`. Finished globes are stored in Workers KV.

@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { caprasimo, figtree } from "@/assets/fonts";
 import { buildCity } from "@/lib/city";
 import { getYear } from "@/lib/github";
 import { postcard } from "@/lib/postcard";
@@ -10,16 +9,10 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = "A snow globe with a tiny city built from a year of GitHub activity";
 
-const font = (file: string) => readFile(join(process.cwd(), "src/assets", file));
-
 export default async function Image({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   const year = new Date().getUTCFullYear();
-  const [result, display, text] = await Promise.all([
-    getYear(username, year),
-    font("caprasimo-400.woff"),
-    font("figtree-500.woff"),
-  ]);
+  const result = await getYear(username, year);
   const data = result.ok ? result.data : null;
   const art = Buffer.from(postcard(buildCity(data ?? sampleYear(year)))).toString("base64");
   const title = data ? data.login : "Git Globe";
@@ -38,6 +31,6 @@ export default async function Image({ params }: { params: Promise<{ username: st
         <img src={`data:image/svg+xml;base64,${art}`} width={520} height={580} alt="" />
       </div>
     ),
-    { ...size, fonts: [{ name: "Caprasimo", data: display, weight: 400 }, { name: "Figtree", data: text, weight: 500 }] },
+    { ...size, fonts: [{ name: "Caprasimo", data: caprasimo(), weight: 400 }, { name: "Figtree", data: figtree(), weight: 500 }] },
   );
 }

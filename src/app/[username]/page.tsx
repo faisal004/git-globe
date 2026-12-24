@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FillIn } from "@/components/fill-in";
 import { Globe } from "@/components/globe";
 import { UsernameForm } from "@/components/username-form";
 import { getYear, isUsername } from "@/lib/github";
@@ -28,7 +29,10 @@ export default async function UserGlobe({ params }: Props) {
   const { username } = await params;
   if (!isUsername(username)) notFound();
   const result = await getYear(username, thisYear());
-  if (result.ok) return <Globe key={result.data.login} data={result.data} />;
+  if (result.ok) {
+    const View = result.data.unfinished ? FillIn : Globe;
+    return <View key={result.data.login} data={result.data} />;
+  }
   const [title, text] = PROBLEMS[result.reason];
   return (
     <main className="plain">

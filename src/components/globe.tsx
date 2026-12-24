@@ -350,12 +350,10 @@ const monthOf = (date: string) =>
 function Summary({ data, repos }: { data: YearData; repos: number }) {
   if (data.total === 0) return <p className="lead">A quiet year in public. Just snow, for now.</p>;
   const { streak, busiest } = data;
-  // We read at most 100 repos with a token and 12 without.
-  const capped = repos >= (data.pullRequests === null ? 12 : 100);
   return (
     <p className="lead">
       <strong>{plural(data.total, "contribution")}</strong>
-      {repos > 0 && <> across <strong>{repos}{capped && "+"} public {repos === 1 ? "repo" : "repos"}</strong></>}.
+      {repos > 0 && <> across <strong>{repos}{data.partial && "+"} public {repos === 1 ? "repo" : "repos"}</strong></>}.
       {streak && streak.length > 1 && <> Longest streak: <strong>{streak.length} days</strong>, ending {formatDay(streak.end)}.</>}
       {busiest && <> Biggest day: <strong>{formatDay(busiest.date)}</strong>, with {number(busiest.count)}.</>}
     </p>

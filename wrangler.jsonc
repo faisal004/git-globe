@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "git-globe",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Lets the worker refresh its own pages.
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "git-globe" }],
+  // Finished globes. Wrangler creates this on the first deploy.
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV" }]
+}

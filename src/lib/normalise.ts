@@ -1,5 +1,5 @@
 import { busiestDay, longestStreak } from "./stats";
-import type { Day, YearData } from "./types";
+import type { Day, RepoYear, YearData } from "./types";
 
 export type GraphQLUser = {
   login: string;
@@ -61,6 +61,7 @@ export function normaliseGraphQL(user: GraphQLUser, year: number): YearData {
         })),
       }))
       .sort((a, b) => b.commits - a.commits),
+    partial: c.commitContributionsByRepository.length >= 100,
     privateCount:
       c.restrictedContributionsCount +
       hidden.reduce((sum, r) => sum + r.contributions.totalCount, 0),
@@ -70,6 +71,68 @@ export function normaliseGraphQL(user: GraphQLUser, year: number): YearData {
     streak: longestStreak(days),
     busiest: busiestDay(days),
   };
+}
+
+export type PublicRepo = {
+  name: string;
+  full_name: string;
+  html_url: string;
+  owner: { login: string };
+  fork: boolean;
+  stargazers_count: number;
+  language: string | null;
+  pushed_at: string;
+};
+
+export type FoundCommit = {
+  sha: string;
+  commit: { author: { date: string } };
+  repository: { name: string; full_name: string; html_url: string; private: boolean };
+};
+
+export const repoPath = (repo: { url: string }) => repo.url.replace("https://github.com/", "");
+
+/**
+ * Turns a list of commits into one entry per repo, with the days each was worked on. A commit found in several
+ * copies of a repo counts once, for the known copy if there is one.
+ */
+export function groupCommits(commits: FoundCommit[], known: PublicRepo[]): RepoYear[] {
+  const details = new Map(known.map((repo) => [repo.full_name, repo]));
+  const repos = new Map<string, { repo: RepoYear; days: Map<string, number> }>();
+  const unique = new Map<string, FoundCommit>();
+  for (const found of commits) {
+    if (found.repository.private) continue;
+    const other = unique.get(found.sha);
+    if (!other || (details.has(found.repository.full_name) && !details.has(other.repository.full_name))) unique.set(found.sha, found);
+  }
+  for (const { commit, repository } of unique.values()) {
+    let entry = repos.get(repository.full_name);
+    if (!entry) {
+      const detail = details.get(repository.full_name);
+      entry = {
+        repo: {
+          name: repository.name,
+          url: repository.html_url,
+          commits: 0,
+          stars: detail?.stargazers_count ?? 0,
+          language: detail?.language ?? null,
+          color: null,
+          days: [],
+        },
+        days: new Map(),
+      };
+      repos.set(repository.full_name, entry);
+    }
+    const date = commit.author.date.slice(0, 10);
+    entry.repo.commits += 1;
+    entry.days.set(date, (entry.days.get(date) ?? 0) + 1);
+  }
+  return [...repos.values()]
+    .map(({ repo, days }) => ({
+      ...repo,
+      days: [...days].map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date)),
+    }))
+    .sort((a, b) => b.commits - a.commits);
 }
 
 /** Reads github.com/users/<login>/contributions, the same calendar shown on a profile. */

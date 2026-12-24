@@ -20,6 +20,10 @@ export type YearData = {
   total: number;
   days: Day[];
   repos: RepoYear[];
+  /** GitHub has more commits or repos than we could read. */
+  partial?: boolean;
+  /** The server ran out of GitHub requests. The browser should load the repos. */
+  unfinished?: boolean;
   /** Contributions in private repos. Only a number: never names. */
   privateCount: number;
   pullRequests: number | null;
