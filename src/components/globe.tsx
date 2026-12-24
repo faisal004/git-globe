@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildCity } from "@/lib/city";
+import { buildCity, GROUND_Y } from "@/lib/city";
 import { formatDay } from "@/lib/stats";
 import type { YearData } from "@/lib/types";
 import { createAudio } from "@/lib/audio";
@@ -29,7 +29,7 @@ export function Globe({ data }: { data: YearData }) {
   const [audio] = useState(createAudio);
   const stage = useRef<Stage>(newStage());
   const [mode, setMode] = useState<Stage["mode"]>("outside");
-  const [hud, setHud] = useState<Hud>({ near: null, canRide: false });
+  const [hud, setHud] = useState<Hud>({ near: null, canRide: false, lift: null, roof: false, chute: null });
   const [found, setFound] = useState<number[]>([]);
   const [fact, setFact] = useState<number | null>(null);
   const [moved, setMoved] = useState(false);
@@ -69,9 +69,11 @@ export function Globe({ data }: { data: YearData }) {
 
   const enter = useCallback(() => {
     const s = stage.current;
-    Object.assign(s.player, { x: SPAWN.x, z: SPAWN.z, y: 0, vy: 0, face: Math.PI, speed: 0, tumble: 0 });
+    Object.assign(s.player, { x: SPAWN.x, z: SPAWN.z, y: GROUND_Y + 0.008, vy: 0, face: Math.PI, speed: 0, tumble: 0 });
     Object.assign(s.look, { yaw: 0, pitch: 0.26 });
     s.keys.clear();
+    s.jump = s.useLift = s.launch = s.deploy = s.parachute = s.canRide = false;
+    s.flight.x = s.flight.z = 0;
     s.mode = "walk";
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) s.blend = 0.97;
     setSelected(null);
@@ -93,6 +95,8 @@ export function Globe({ data }: { data: YearData }) {
     if (s.mode === "walk") {
       if (!s.canRide) return;
       s.mode = "ride";
+      s.parachute = false;
+      s.flight.x = s.flight.z = 0;
       Object.assign(s.look, { yaw: 0.42, pitch: 0.34 });
       audio.whistle();
     } else if (s.mode === "ride") {
@@ -130,7 +134,8 @@ export function Globe({ data }: { data: YearData }) {
     const MOVES = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"];
     const down = (event: KeyboardEvent) => {
       const s = stage.current;
-      if ((event.target as HTMLElement).closest("input") || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("input") || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "Escape") {
         if (s.mode === "outside") setSelected(null);
         else leave();
@@ -143,11 +148,16 @@ export function Globe({ data }: { data: YearData }) {
       if (s.mode !== "outside" && !event.repeat) {
         if (event.code === "KeyE") ride();
         if (event.code === "KeyQ") shake();
+        if (s.mode === "walk") {
+          if (event.code === "KeyR") s.useLift = true;
+          if (event.code === "KeyJ") s.launch = true;
+          if (event.code === "KeyP") s.deploy = true;
+        }
       }
-      if (event.key === " " && !(event.target as HTMLElement).closest("button, summary, a")) {
+      if (event.key === " " && !target?.closest("button, summary, a")) {
         event.preventDefault();
         if (s.mode === "outside") shake();
-        else s.jump = true;
+        else if (!event.repeat) s.jump = true;
       }
     };
     const up = (event: KeyboardEvent) => stage.current.keys.delete(event.code);
@@ -252,11 +262,27 @@ export function Globe({ data }: { data: YearData }) {
             <Stick stage={stage} onMove={() => setMoved(true)} />
             <div className="prompt">
               {hud.canRide && <button className="button main" onClick={ride}>{mode === "ride" ? "Hop off" : "Hop on the train"}<kbd>E</kbd></button>}
+              {hud.chute === "ready" && (
+                <button className="button main" onClick={() => { stage.current.deploy = true; }}>Open parachute<kbd>P</kbd></button>
+              )}
+              {hud.chute === "open" && <p className="keys flight">Parachute open · Steer to land</p>}
+              {hud.roof && (
+                <div className="actions roof-actions">
+                  <button className="button main" onClick={() => { stage.current.launch = true; }}>Jump off<kbd>J</kbd></button>
+                  <button className="button" onClick={() => { stage.current.useLift = true; }}>Street level<kbd>R</kbd></button>
+                </div>
+              )}
+              {hud.lift && (
+                <button className="button main" onClick={() => { stage.current.useLift = true; }}>Take rooftop lift<kbd>R</kbd></button>
+              )}
               {!moved && mode === "walk" && (
                 <p className="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Space</kbd> jump <kbd>Shift</kbd> run. Drag to look around.</p>
               )}
+              {mode === "walk" && !hud.lift && !hud.roof && !hud.chute && !hud.canRide && (
+                <p className="keys lift-hint">Look for the lit entrances to reach a rooftop.</p>
+              )}
             </div>
-            <button className="button jump" onPointerDown={() => { stage.current.jump = true; }}>Jump</button>
+            <button className="button jump" onClick={() => { stage.current.jump = true; }}>Jump</button>
           </div>
         </div>
       ) : data.sample ? (

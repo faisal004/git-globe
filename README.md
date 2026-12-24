@@ -19,11 +19,18 @@ Open <http://localhost:3000>. `npm test` checks the data, the city layout and th
 | Run | Shift | Push the stick all the way |
 | Look around | Drag | Drag |
 | Jump | Space | Jump |
+| Take the lift or return to street level | R | Lift / Street level |
+| Jump from the terrace | J | Jump off |
+| Deploy and steer the parachute | P, then WASD or arrows | Open parachute, then thumbstick |
 | Get on or off the train | E | Button by the train |
 | Shake the globe, with you in it | Q | Shake it |
 | Leave | Esc | Leave the globe |
 
 Each gift holds a real fact about the year. Finding all of them sets off fireworks.
+
+Lit entrances mark rooftop lifts. Walk into the open lobbies to meet residents. On a terrace, use **Jump off** to clear the edge, then open your parachute while airborne. You can land on a lower roof or return to the street.
+
+The train, trees and parachute are Blender models. The textured character rigs are based on the Microsoft Rocketbox library. The [model credits](public/models/THIRD_PARTY_NOTICES.md) and [Blender export scripts](assets/blender/) are included.
 
 ## GitHub token
 

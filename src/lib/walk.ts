@@ -2,7 +2,17 @@ import { GROUND_Y, INNER_R, LOT, PAD, rng, type Building, type City } from "./ci
 import { SPAWN } from "./stage";
 
 /** A box you can bump into, or stand on top of. */
-export type Solid = { x: number; z: number; w: number; d: number; top: number };
+export type Solid = { x: number; z: number; w: number; d: number; top: number; bottom?: number };
+
+export type Terrace = {
+  id: string;
+  deck: Solid;
+  entrance: { x: number; z: number };
+  lobby: boolean;
+};
+
+export const PLAYER_HEIGHT = 0.16;
+export const MIN_CHUTE_HEIGHT = 0.32;
 
 export const BODY = 0.035;
 export const EDGE = Math.sqrt(INNER_R ** 2 - GROUND_Y ** 2) - 0.14;
@@ -12,8 +22,30 @@ const within = (s: Solid, x: number, z: number, room: number) =>
   Math.abs(x - s.x) < s.w / 2 + room && Math.abs(z - s.z) < s.d / 2 + room;
 
 /** Is there a wall here, for something whose feet are at y? */
-export function blocked(solids: Solid[], x: number, z: number, y: number, room = BODY) {
-  return solids.some((s) => y < s.top - STEP && within(s, x, z, room));
+export function blocked(solids: Solid[], x: number, z: number, y: number, room = BODY, height = PLAYER_HEIGHT) {
+  return solids.some((s) => y < s.top - STEP && y + height > (s.bottom ?? -Infinity) && within(s, x, z, room));
+}
+
+export function ceilingAt(solids: Solid[], x: number, z: number, y: number) {
+  let ceiling = Infinity;
+  for (const s of solids) {
+    if (s.bottom !== undefined && y < s.bottom && within(s, x, z, BODY)) ceiling = Math.min(ceiling, s.bottom);
+  }
+  return ceiling;
+}
+
+export function terraceAt(terraces: Terrace[], player: { x: number; y: number; z: number }) {
+  return terraces.find(({ deck }) => Math.abs(player.y - deck.top) < 0.025 && within(deck, player.x, player.z, BODY * 0.4));
+}
+
+export function liftAt(terraces: Terrace[], player: { x: number; y: number; z: number }) {
+  if (player.y > GROUND_Y + 0.08) return undefined;
+  return terraces.find(({ entrance, lobby }) =>
+    Math.abs(player.x - entrance.x) < 0.125 && Math.abs(player.z - entrance.z) < (lobby ? 0.32 : 0.14));
+}
+
+export function fallSpeed(velocity: number, delta: number, parachute: boolean) {
+  return parachute ? Math.max(-0.36, velocity - delta * 1.1) : velocity - delta * 2.3;
 }
 
 /** The highest thing under your feet: road, pavement or roof. */
@@ -47,7 +79,7 @@ export function clearance(
     const at = (wanted * i) / steps;
     const [x, y, z] = [from[0] + dir[0] * at, from[1] + dir[1] * at, from[2] + dir[2] * at];
     const outside = Math.hypot(x, y, z) > INNER_R - 0.12;
-    if (outside || blocked(solids, x, z, y, 0.03)) return Math.max(0.12, (wanted * (i - 1)) / steps);
+    if (outside || blocked(solids, x, z, y, 0.03, 0.02)) return Math.max(0.07, (wanted * (i - 1)) / steps);
   }
   return wanted;
 }

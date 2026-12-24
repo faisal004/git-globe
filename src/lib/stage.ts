@@ -17,6 +17,11 @@ export type Stage = {
   keys: Set<string>;
   stick: { x: number; y: number };
   jump: boolean;
+  useLift: boolean;
+  deploy: boolean;
+  launch: boolean;
+  parachute: boolean;
+  flight: { x: number; z: number };
   /** Close enough to the train to climb on. */
   canRide: boolean;
   look: { yaw: number; pitch: number; dragging: boolean };
@@ -40,6 +45,11 @@ export const newStage = (): Stage => ({
   keys: new Set(),
   stick: { x: 0, y: 0 },
   jump: false,
+  useLift: false,
+  deploy: false,
+  launch: false,
+  parachute: false,
+  flight: { x: 0, z: 0 },
   canRide: false,
   look: { yaw: 0, pitch: 0.3, dragging: false },
   player: { x: SPAWN.x, y: 0, z: SPAWN.z, vy: 0, face: Math.PI, speed: 0, stride: 0, tumble: 0 },

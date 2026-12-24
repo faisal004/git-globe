@@ -91,6 +91,8 @@ dt { font-weight: 600; } dd { color: var(--soft); }
 .bottom { position: absolute; left: 1.25rem; right: 1.25rem; bottom: 1.5rem; display: flex; align-items: flex-end; justify-content: center; gap: 1rem; }
 .prompt { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
 .keys { padding: 0.625rem 1rem; border-radius: 0.75rem; background: rgb(14 14 48 / 0.62); }
+.prompt .flight { display: block; }
+.roof-actions { justify-content: center; }
 kbd { display: inline-block; min-width: 1.625rem; margin: 0 0.125rem; padding: 0.0625rem 0.4375rem; border-radius: 0.375rem; border: 1px solid currentColor; font: 600 0.8125rem/1.4 "Geist Variable", sans-serif; text-align: center; }
 .button kbd { margin-left: 0.625rem; }
 .stick, .jump { display: none; }
@@ -121,10 +123,16 @@ kbd { display: inline-block; min-width: 1.625rem; margin: 0 0.125rem; padding: 0
 }
 @media (pointer: coarse) {
   .keys, .button kbd { display: none; }
+  .prompt .lift-hint { display: block; padding: 0.5rem; font-size: 0.8125rem; text-align: center; }
   .bottom { justify-content: space-between; }
-  .stick { display: block; position: relative; width: 7.5rem; height: 7.5rem; border-radius: 50%; background: rgb(14 14 48 / 0.5); border: 1.5px solid rgb(255 255 255 / 0.38); pointer-events: auto; touch-action: none; }
-  .stick span { position: absolute; inset: 2.25rem; border-radius: 50%; background: var(--lamp); }
-  .hud .jump { display: block; width: 5rem; height: 5rem; border-radius: 50%; padding: 0; touch-action: none; }
+  .stick { display: block; position: relative; flex: 0 0 auto; width: clamp(4.5rem, 19vw, 7.5rem); aspect-ratio: 1; border-radius: 50%; background: rgb(14 14 48 / 0.5); border: 1.5px solid rgb(255 255 255 / 0.38); pointer-events: auto; touch-action: none; }
+  .stick span { position: absolute; inset: 30%; border-radius: 50%; background: var(--lamp); }
+  .hud .jump { display: block; flex: 0 0 auto; width: 4rem; height: 4rem; border-radius: 50%; padding: 0; touch-action: none; }
+  .roof-actions { flex-direction: column; }
+}
+@media (max-width: 560px) and (pointer: coarse) {
+  .prompt { position: absolute; left: 0; right: 0; bottom: calc(clamp(4.5rem, 19vw, 7.5rem) + 0.6rem); }
+  .roof-actions { flex-direction: row; }
 }
 @media (prefers-reduced-motion: reduce) {
   .arrive > *, .reveal > div { animation: none; }

@@ -1,19 +1,20 @@
 "use client";
 
-import { Environment, Lightformer, OrbitControls, PerformanceMonitor } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls, PerformanceMonitor, useGLTF } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import type { OrbitControls as Controls } from "three-stdlib";
-import { raise, Mesher, SIGN, type Parts } from "@/lib/architecture";
+import { raiseCity, Mesher, SIGN, type Parts } from "@/lib/architecture";
 import type { Audio } from "@/lib/audio";
 import { builtBy, GLASS_R, GROUND_Y, INNER_R, LOT, PAD, TRACK_R, type Building, type City } from "@/lib/city";
 import { emptySeason, seasonAt, type Season } from "@/lib/seasons";
 import type { Stage } from "@/lib/stage";
 import { clearance, type Solid } from "@/lib/walk";
 import { CAR_GAP, Fireworks, Gifts, Townsfolk, useLook, Visitor, type Hud } from "./inside";
+import { Model, modelPath } from "./models";
 
 const BUILD_SECONDS = 22;
 const FLAKES = 900;
@@ -76,11 +77,7 @@ function useMaterials() {
       snowcap: new THREE.MeshStandardMaterial({ color: "#f6f9ff", roughness: 0.95, transparent: true, ...clipped }),
       ground: new THREE.MeshStandardMaterial({ roughness: 0.96 }),
       street: new THREE.MeshStandardMaterial({ roughness: 0.9 }),
-      leaf: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-      pine: new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-      bark: new THREE.MeshStandardMaterial({ color: "#5b4030", roughness: 1 }),
       iron: new THREE.MeshStandardMaterial({ color: "#2c2f36", roughness: 0.5, metalness: 0.4 }),
-      pane: new THREE.MeshBasicMaterial(),
       bulb: new THREE.MeshBasicMaterial({ color: "#ffd58a" }),
       star: new THREE.MeshBasicMaterial({ color: "#ffcf5c", ...clipped }),
     };
@@ -90,7 +87,9 @@ type Materials = ReturnType<typeof useMaterials>;
 
 function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, gifts, found, onFind, onHud }: Props) {
   const materials = useMaterials();
-  const parts = useMemo(() => city.buildings.map(raise), [city]);
+  const parts = useMemo(() => raiseCity(city), [city]);
+  const terraces = useMemo(() => parts.flatMap(({ terrace }) => terrace ? [terrace] : []), [parts]);
+  const lobbies = useMemo(() => terraces.filter((terrace) => terrace.lobby), [terraces]);
   const solids = useMemo(() => parts.flatMap((part) => part.solids), [parts]);
   const signs = useMemo(() => paintSigns(city.buildings), [city]);
   useEffect(() => () => {
@@ -137,12 +136,9 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
     const { a, b } = work;
     materials.ground.color.copy(season.ground);
     materials.street.color.set("#5d6072").lerp(a.set("#8f97b0"), season.snow * 0.5);
-    materials.leaf.color.copy(season.leaf);
-    materials.pine.color.set("#2f6b4a").lerp(a.set("#c4d8d2"), season.snow * 0.55);
     materials.snowcap.opacity = season.snow;
     materials.snowcap.visible = season.snow > 0.02;
     materials.lit.color.set("#3d5064").lerp(a.set("#ffffff").multiplyScalar(1.75), night);
-    materials.pane.color.set("#3d5064").lerp(a.set("#ffd490").multiplyScalar(1.5), night);
     materials.bulb.color.set("#8a8577").lerp(a.set("#ffcf80").multiplyScalar(2.6), night);
     materials.star.color.set("#e9b03d").lerp(a.set("#ffc94f").multiplyScalar(2.2), night);
     flakeColor.current.copy(season.flake);
@@ -211,12 +207,12 @@ function World({ city, plate, stage, selected, onSelect, onDay, onBuilt, audio, 
             onSelect={onSelect}
           />
         ))}
-        <Trees city={city} materials={materials} stage={stage} />
+        <Trees city={city} stage={stage} />
         <Lamps city={city} materials={materials} />
-        <Train cars={city.trainCars} materials={materials} stage={stage} />
-        <Townsfolk city={city} stage={stage} />
+        <Train cars={city.trainCars} stage={stage} />
+        <Townsfolk city={city} stage={stage} lobbies={lobbies} />
         <Gifts city={city} stage={stage} count={gifts} found={found} onFind={onFind} />
-        <Visitor city={city} solids={solids} stage={stage} audio={audio} onHud={onHud} />
+        <Visitor city={city} solids={solids} terraces={terraces} stage={stage} audio={audio} onHud={onHud} />
         <Fireworks stage={stage} audio={audio} />
         <pointLight ref={glow} position={[0, 0.9, 0]} color="#ffd2a1" distance={8} decay={1.8} />
         <Snow stage={stage} color={flakeColor} />
@@ -257,6 +253,7 @@ function Tower({ building, parts, sign, materials, stage, lastDay, selected, onS
     height.current = s.playing || Math.abs(target - height.current) > 0.001
       ? THREE.MathUtils.damp(height.current, target, 7, Math.min(delta, 0.5))
       : target;
+    if (s.mode !== "outside") height.current = target;
     group.current.position.y = GROUND_Y - (parts.top + 0.05) * (1 - height.current);
     group.current.visible = height.current > 0.004;
   });
@@ -280,7 +277,7 @@ function Tower({ building, parts, sign, materials, stage, lastDay, selected, onS
       <mesh geometry={parts.walls} material={building.style === "frosted" ? materials.ice : materials.walls} castShadow receiveShadow />
       <mesh geometry={parts.lit} material={materials.lit} />
       {[1, -1].map((side) => (
-        <mesh key={side} geometry={board} material={sign.material} position={[0, SIGN.y, side * (parts.front + 0.0265)]} rotation-y={side < 0 ? Math.PI : 0} />
+        <mesh key={side} geometry={board} material={sign.material} position={[0, SIGN.y + (parts.terrace?.lobby ? 0.145 : 0), side * (parts.front + 0.0265)]} rotation-y={side < 0 ? Math.PI : 0} />
       ))}
       <mesh geometry={parts.snow} material={materials.snowcap} receiveShadow />
       {Array.from({ length: beacons }, (_, i) => (
@@ -321,6 +318,46 @@ function Ground({ city, materials }: { city: City; materials: Materials }) {
     }
     return { mound: new THREE.LatheGeometry(points.reverse(), 72), pads: lots.build(), lanes: lanes.build() };
   }, [city]);
+  const ties = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    const rail = ties.current;
+    if (!rail) return;
+    const tie = new THREE.Object3D();
+    for (let i = 0; i < rail.count; i++) {
+      const angle = (i / rail.count) * Math.PI * 2;
+      tie.position.set(Math.cos(angle) * TRACK_R, GROUND_Y + 0.004, Math.sin(angle) * TRACK_R);
+      tie.rotation.y = -angle;
+      tie.updateMatrix();
+      rail.setMatrixAt(i, tie.matrix);
+    }
+    rail.instanceMatrix.needsUpdate = true;
+  }, []);
+  const asphalt = useMemo(() => {
+    const side = 128;
+    const pixels = new Uint8Array(side * side * 4);
+    let seed = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      seed = (Math.imul(1664525, seed) + 1013904223) | 0;
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = 159 + (seed >>> 24) * 0.34;
+      pixels[i + 3] = 255;
+    }
+    const texture = new THREE.DataTexture(pixels, side, side);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.setScalar(25);
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    return texture;
+  }, []);
+  useEffect(() => {
+    const street = materials.street;
+    street.map = asphalt;
+    street.bumpMap = asphalt;
+    street.bumpScale = 0.002;
+    street.needsUpdate = true;
+    return () => { asphalt.dispose(); };
+  }, [asphalt, materials]);
   return (
     <>
       <mesh geometry={mound} material={materials.ground} receiveShadow />
@@ -331,6 +368,14 @@ function Ground({ city, materials }: { city: City; materials: Materials }) {
       <mesh geometry={lanes} receiveShadow>
         <meshStandardMaterial color="#f3e3b8" roughness={0.8} />
       </mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={GROUND_Y + 0.001} receiveShadow>
+        <ringGeometry args={[TRACK_R - 0.136, TRACK_R + 0.136, 144]} />
+        <meshStandardMaterial color="#66605e" roughness={0.98} />
+      </mesh>
+      <instancedMesh ref={ties} args={[undefined, undefined, 198]} receiveShadow>
+        <boxGeometry args={[0.218, 0.013, 0.044]} />
+        <meshStandardMaterial color="#49403b" roughness={0.86} />
+      </instancedMesh>
       {[-0.055, 0.055].map((offset) => (
         <mesh key={offset} rotation-x={-Math.PI / 2} position-y={GROUND_Y + 0.02} material={materials.iron}>
           <torusGeometry args={[TRACK_R + offset, 0.012, 5, 128]} />
@@ -340,52 +385,48 @@ function Ground({ city, materials }: { city: City; materials: Materials }) {
   );
 }
 
-function Trees({ city, materials, stage }: { city: City; materials: Materials; stage: RefObject<Stage> }) {
-  const trunk = useRef<THREE.InstancedMesh>(null);
-  const round = useRef<THREE.InstancedMesh>(null);
-  const pine = useRef<THREE.InstancedMesh>(null);
-  const geometry = useMemo(() => {
-    const cone = new Mesher();
-    const white = new THREE.Color("#fff");
-    cone.drum(0, 0.1, 0, 0.15, 0, 0.24, 8, white);
-    cone.drum(0, 0.22, 0, 0.115, 0, 0.2, 8, white, 0.4);
-    cone.drum(0, 0.33, 0, 0.08, 0, 0.17, 8, white, 0.8);
-    return {
-      trunk: new THREE.CylinderGeometry(0.024, 0.032, 0.2, 6).translate(0, 0.1, 0),
-      round: new THREE.IcosahedronGeometry(0.145, 1).translate(0, 0.28, 0),
-      pine: cone.build(),
-    };
-  }, []);
+function Trees({ city, stage }: { city: City; stage: RefObject<Stage> }) {
+  const pine = useGLTF(modelPath("pine")).scene;
+  const broadleaf = useGLTF(modelPath("street-tree")).scene;
+  const types = useMemo(() => [broadleaf, pine].map((scene, kind) => {
+    scene.updateMatrixWorld(true);
+    const parts: THREE.Mesh[] = [];
+    scene.traverse((object) => {
+      if ((object as THREE.Mesh).isMesh) parts.push(object as THREE.Mesh);
+    });
+    return { parts, trees: city.trees.filter((tree) => Number(tree.pine) === kind) };
+  }), [broadleaf, pine, city]);
+  const meshes = useRef<(THREE.InstancedMesh | null)[][]>([[], []]);
   const temp = useMemo(() => new THREE.Object3D(), []);
-  const count = city.trees.length;
+  const matrix = useMemo(() => new THREE.Matrix4(), []);
+  const previous = useRef(-1);
 
   useFrame(() => {
-    const day = stage.current.t * city.lastDay;
-    city.trees.forEach((tree, i) => {
-      const grown = smooth(tree.day - 1, tree.day + 16, Math.min(day + (stage.current.t === 1 ? 20 : 0), 400));
-      temp.position.set(tree.x, GROUND_Y, tree.z);
-      temp.rotation.y = i * 1.7;
-      temp.scale.setScalar(Math.max(0.0001, tree.s * grown));
-      temp.updateMatrix();
-      trunk.current?.setMatrixAt(i, temp.matrix);
-      const kind = tree.pine ? pine.current : round.current;
-      const other = tree.pine ? round.current : pine.current;
-      kind?.setMatrixAt(i, temp.matrix);
-      temp.scale.setScalar(0.0001);
-      temp.updateMatrix();
-      other?.setMatrixAt(i, temp.matrix);
+    const t = stage.current.t;
+    if (previous.current === t) return;
+    previous.current = t;
+    const day = t * city.lastDay;
+    types.forEach(({ trees, parts }, kind) => {
+      trees.forEach((tree, i) => {
+        const grown = smooth(tree.day - 1, tree.day + 16, Math.min(day + (t === 1 ? 20 : 0), 400));
+        temp.position.set(tree.x, GROUND_Y + 0.014, tree.z);
+        temp.rotation.y = i * 1.7;
+        temp.scale.setScalar(Math.max(0.0001, tree.s * grown));
+        temp.updateMatrix();
+        parts.forEach((part, j) => {
+          meshes.current[kind][j]?.setMatrixAt(i, matrix.multiplyMatrices(temp.matrix, part.matrixWorld));
+        });
+      });
+      for (const part of meshes.current[kind]) if (part) part.instanceMatrix.needsUpdate = true;
     });
-    for (const mesh of [trunk.current, round.current, pine.current]) if (mesh) mesh.instanceMatrix.needsUpdate = true;
   });
 
-  if (count === 0) return null;
-  return (
-    <>
-      <instancedMesh ref={trunk} args={[geometry.trunk, materials.bark, count]} castShadow frustumCulled={false} />
-      <instancedMesh ref={round} args={[geometry.round, materials.leaf, count]} castShadow frustumCulled={false} />
-      <instancedMesh ref={pine} args={[geometry.pine, materials.pine, count]} castShadow frustumCulled={false} />
-    </>
-  );
+  return types.flatMap(({ trees, parts }, kind) => trees.length === 0 ? [] : parts.map((part, index) => (
+    <instancedMesh
+      key={part.uuid} ref={(mesh) => { meshes.current[kind][index] = mesh; }}
+      args={[part.geometry, part.material, trees.length]} castShadow frustumCulled={false} dispose={null}
+    />
+  )));
 }
 
 function Lamps({ city, materials }: { city: City; materials: Materials }) {
@@ -403,20 +444,19 @@ function Lamps({ city, materials }: { city: City; materials: Materials }) {
 
 const PUFFS = 16;
 
-function Train({ cars, materials, stage }: { cars: number; materials: Materials; stage: RefObject<Stage> }) {
+function Train({ cars, stage }: { cars: number; stage: RefObject<Stage> }) {
   const group = useRef<THREE.Group>(null);
   const steam = useRef<THREE.InstancedMesh>(null);
   const temp = useMemo(() => new THREE.Object3D(), []);
-  const colors = ["#e2453f", "#1d8a80", "#f0a93b", "#5a62c9"];
   useFrame(({ clock }) => {
     const { train } = stage.current;
     if (group.current) group.current.rotation.y = -train;
     // Each puff stays where the chimney was, rising and spreading.
     for (let i = 0; i < PUFFS; i++) {
       const age = (clock.elapsedTime * 0.55 + i / PUFFS) % 1;
-      const a = train - 0.028 + age * 0.3;
+      const a = train - 0.035 + age * 0.21;
       const r = TRACK_R - age * 0.12;
-      temp.position.set(Math.cos(a) * r, GROUND_Y + 0.36 + age * 0.55, Math.sin(a) * r);
+      temp.position.set(Math.cos(a) * r, GROUND_Y + 0.265 + age * 0.43, Math.sin(a) * r);
       temp.scale.setScalar(0.4 + Math.sin(age * Math.PI) * 1.1);
       temp.updateMatrix();
       steam.current?.setMatrixAt(i, temp.matrix);
@@ -429,27 +469,8 @@ function Train({ cars, materials, stage }: { cars: number; materials: Materials;
         {Array.from({ length: cars + 1 }, (_, i) => {
           const a = i * CAR_GAP;
           return (
-            <group key={i} position={[Math.cos(a) * TRACK_R, 0, Math.sin(a) * TRACK_R]} rotation-y={-a} scale={1.14}>
-              {i === 0 ? <Engine materials={materials} /> : (
-                <>
-                  <mesh castShadow position-y={0.105}>
-                    <boxGeometry args={[0.17, 0.14, 0.33]} />
-                    <meshStandardMaterial color={colors[(i - 1) % colors.length]} roughness={0.35} />
-                  </mesh>
-                  <mesh castShadow position-y={0.182}>
-                    <boxGeometry args={[0.185, 0.016, 0.35]} />
-                    <meshStandardMaterial color="#fff4e0" roughness={0.6} />
-                  </mesh>
-                  <mesh position-y={0.125} material={materials.pane}>
-                    <boxGeometry args={[0.174, 0.055, 0.25]} />
-                  </mesh>
-                </>
-              )}
-              {[-0.1, 0.1].map((z) => (
-                <mesh key={z} position={[0, 0.026, z]} rotation-z={Math.PI / 2} material={materials.iron}>
-                  <cylinderGeometry args={[0.028, 0.028, 0.15, 12]} />
-                </mesh>
-              ))}
+            <group key={i} position={[Math.cos(a) * TRACK_R, 0, Math.sin(a) * TRACK_R]} rotation-y={Math.PI - a}>
+              <Model name={i === 0 ? "locomotive" : "coach"} />
             </group>
           );
         })}
@@ -458,43 +479,6 @@ function Train({ cars, materials, stage }: { cars: number; materials: Materials;
         <icosahedronGeometry args={[0.045, 2]} />
         <meshBasicMaterial color="#fff6f0" transparent opacity={0.17} depthWrite={false} />
       </instancedMesh>
-    </>
-  );
-}
-
-function Engine({ materials }: { materials: Materials }) {
-  return (
-    <>
-      <mesh castShadow position={[0, 0.115, -0.045]} rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[0.066, 0.066, 0.24, 18]} />
-        <meshStandardMaterial color="#1c2444" roughness={0.3} metalness={0.3} />
-      </mesh>
-      <mesh castShadow position-y={0.055}>
-        <boxGeometry args={[0.15, 0.03, 0.34]} />
-        <meshStandardMaterial color="#e2453f" roughness={0.4} />
-      </mesh>
-      <mesh castShadow position={[0, 0.145, 0.11]}>
-        <boxGeometry args={[0.165, 0.17, 0.12]} />
-        <meshStandardMaterial color="#e2453f" roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.17, 0.11]} material={materials.pane}>
-        <boxGeometry args={[0.17, 0.06, 0.075]} />
-      </mesh>
-      <mesh castShadow position={[0, 0.236, 0.11]}>
-        <boxGeometry args={[0.19, 0.016, 0.15]} />
-        <meshStandardMaterial color="#f0a93b" />
-      </mesh>
-      <mesh castShadow position={[0, 0.215, -0.115]} material={materials.iron}>
-        <cylinderGeometry args={[0.034, 0.02, 0.09, 12]} />
-      </mesh>
-      <mesh castShadow position={[0, 0.19, -0.02]}>
-        <sphereGeometry args={[0.025, 12, 10]} />
-        <meshStandardMaterial color="#f0c15a" metalness={0.8} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0.125, -0.17]} material={materials.bulb}>
-        <sphereGeometry args={[0.024, 10, 10]} />
-      </mesh>
-      <pointLight position={[0, 0.16, -0.34]} color="#ffd9a0" intensity={0.5} distance={1.6} decay={1.6} />
     </>
   );
 }
@@ -878,11 +862,11 @@ function CameraRig({ stage, solids }: { stage: RefObject<Stage>; solids: Solid[]
     const yaw = s.look.yaw + (riding ? -(s.train + CAR_GAP) : 0);
     const { pitch } = s.look;
     if (inside) {
-      view.inLook.set(p.x, p.y + 0.135, p.z);
+      view.inLook.set(p.x, p.y + (s.parachute ? 0.22 : 0.122), p.z);
       const direction: [number, number, number] = [
         Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch),
       ];
-      const wanted = riding ? 0.95 : 0.62;
+      const wanted = riding || s.parachute ? 0.9 : 0.62;
       const room = clearance(solids, [view.inLook.x, view.inLook.y, view.inLook.z], direction, wanted);
       // Pull in at once when a wall gets close, but ease back out.
       view.room = room < view.room ? room : THREE.MathUtils.damp(view.room, room, 4, delta);

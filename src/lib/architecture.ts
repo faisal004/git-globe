@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from "three";
-import { GROUND_Y, rng, type Building } from "./city";
-import type { Solid } from "./walk";
+import { GROUND_Y, rng, type Building, type City } from "./city";
+import { SPAWN } from "./stage";
+import type { Solid, Terrace } from "./walk";
 
 type V3 = [number, number, number];
 
@@ -75,19 +76,33 @@ const SNOW = new Color("#ffffff");
 const BRASS = new Color("#d6a548");
 const WARM = ["#ffd58a", "#ffc46b", "#ffe3b0", "#ffb35c"].map((c) => new Color(c));
 
-export type Parts = { walls: BufferGeometry; lit: BufferGeometry; snow: BufferGeometry; top: number; solids: Solid[]; front: number };
+export type Parts = { walls: BufferGeometry; lit: BufferGeometry; snow: BufferGeometry; top: number; solids: Solid[]; front: number; terrace?: Terrace };
 
 const DOOR = new Color("#4a2a24");
 const BOARD = new Color("#1d2338");
 export const SIGN = { y: 0.2, h: 0.07, width: (b: Building) => Math.min(0.56, b.w * 0.92) };
 
-export function raise(b: Building): Parts {
+export function raiseCity(city: City) {
+  const distance = (building: Building) => Math.hypot(building.x - SPAWN.x, building.z - SPAWN.z);
+  const lobbies = city.buildings
+    .filter((building) => building.h > 0.75 && building.url)
+    .sort((a, b) => distance(a) - distance(b))
+    .slice(0, 3);
+  return city.buildings.map((building) => {
+    if (!lobbies.includes(building)) return raise(building);
+    const style = ["glass", "tower", "deco"].includes(building.style) ? building.style : "glass";
+    return raise({ ...building, style }, true);
+  });
+}
+
+export function raise(b: Building, lobby = false): Parts {
   const random = rng(b.seed);
   const walls = new Mesher();
   const lit = new Mesher();
   const snow = new Mesher();
   const base = new Color(b.color);
   const { h, w, d } = b;
+  const lobbyHeight = lobby ? 0.29 : 0;
 
   const window_ = (a: V3, c: V3, e: V3, f: V3, chance: number) => {
     if (random() < chance) lit.quad(a, c, e, f, WARM[Math.floor(random() * WARM.length)]);
@@ -124,8 +139,27 @@ export function raise(b: Building): Parts {
   // What the building feels like to someone walking into it, or standing on it.
   const solids: Solid[] = [];
   const solid = (sw: number, sd: number, height: number, x = 0) =>
-    solids.push({ x: b.x + x, z: b.z, w: sw, d: sd, top: GROUND_Y + height + 0.03 });
+    solids.push({ x: b.x + x, z: b.z, w: sw, d: sd, top: GROUND_Y + height + 0.03,
+      bottom: lobby ? GROUND_Y + lobbyHeight : undefined });
   const front = b.style === "spire" ? d / 2 : b.style === "deco" ? d / 2 + 0.025 : d / 2;
+
+  if (lobby) {
+    const atriumWidth = Math.min(0.31, w * 0.58);
+    const pierWidth = (w - atriumWidth) / 2;
+    const trim = base.clone().lerp(STONE, 0.5);
+    for (const side of [-1, 1]) {
+      const x = side * (atriumWidth + pierWidth) / 2;
+      walls.box(x, 0, 0, pierWidth, lobbyHeight, d, trim);
+      solids.push({ x: b.x + x, z: b.z, w: pierWidth, d, top: GROUND_Y + lobbyHeight });
+      for (const end of [-1, 1]) {
+        walls.box(x, 0.045, end * (d / 2 + 0.003), pierWidth * 0.77, 0.175, 0.008, PANE);
+      }
+    }
+    walls.box(0, 0.026, 0, atriumWidth, 0.008, d, CREAM);
+    for (const z of [-d * 0.28, 0, d * 0.28]) {
+      lit.box(0, lobbyHeight - 0.01, z, atriumWidth * 0.76, 0.008, 0.026, WARM[2]);
+    }
+  }
 
   let top = h;
   switch (b.style) {
@@ -133,8 +167,8 @@ export function raise(b: Building): Parts {
       // Glassy slabs with a setback.
       const body = base.clone().lerp(CREAM, 0.22);
       const low = h * (h > 1.3 ? 0.62 + random() * 0.12 : 1);
-      walls.box(0, 0, 0, w, low, d, body);
-      glaze(0, low, w, d, { pitch: 0.13, fw: 0.82, fh: 0.7 });
+      walls.box(0, lobbyHeight, 0, w, low - lobbyHeight, d, body);
+      glaze(lobbyHeight, low - lobbyHeight, w, d, { pitch: 0.13, fw: 0.82, fh: 0.7 });
       cap(low, w, d);
       solid(w, d, low);
       if (low < h) {
@@ -153,14 +187,14 @@ export function raise(b: Building): Parts {
       for (let i = 0; i < steps; i++) {
         const k = 1 - i * 0.2;
         const height = i === steps - 1 ? h - y : (h / steps) * (1.15 - i * 0.1);
-        walls.box(0, y, 0, w * k, height, d * k, body);
-        glaze(y, height, w * k, d * k, { pitch: 0.17, fw: 0.4, fh: 0.62 });
+        const start = Math.max(y, lobbyHeight);
+        walls.box(0, start, 0, w * k, y + height - start, d * k, body);
+        glaze(start, y + height - start, w * k, d * k, { pitch: 0.17, fw: 0.4, fh: 0.62 });
         y += height;
         cap(y, w * k, d * k);
         solid(w * k, d * k, y);
       }
       if (h > 1.2) {
-        walls.drum(0, h, 0, 0.018, 0.01, 0.34, 6, STONE);
         top = h + 0.34;
       }
       break;
@@ -194,9 +228,9 @@ export function raise(b: Building): Parts {
     }
     case "deco": {
       const body = base.clone().lerp(CREAM, 0.4);
-      walls.box(0, 0, 0, w, h, d, body);
-      glaze(0.05, h - 0.12, w, d, { pitch: 0.16, fw: 0.42, fh: 0.72 });
-      for (const y of [0.0, h * 0.5, h - 0.05]) walls.box(0, y, 0, w + 0.05, 0.045, d + 0.05, CREAM);
+      walls.box(0, lobbyHeight, 0, w, h - lobbyHeight, d, body);
+      glaze(lobbyHeight + 0.05, h - lobbyHeight - 0.12, w, d, { pitch: 0.16, fw: 0.42, fh: 0.72 });
+      for (const y of [lobbyHeight, h * 0.5, h - 0.05]) walls.box(0, y, 0, w + 0.05, 0.045, d + 0.05, CREAM);
       cap(h, w, d);
       walls.box(0, h, 0, w * 0.42, 0.18, d * 0.42, body);
       cap(h + 0.18, w * 0.42, d * 0.42);
@@ -294,10 +328,37 @@ export function raise(b: Building): Parts {
   }
 
   // A door and a sign board, front and back.
+  let terrace: Terrace | undefined;
+  if (["glass", "tower", "deco", "slim"].includes(b.style)) {
+    const roof = solids.reduce((highest, part) => part.top > highest.top ? part : highest);
+    const x = roof.x - b.x;
+    const y = roof.top - GROUND_Y;
+    const width = Math.max(0.32, roof.w);
+    const depth = Math.max(0.32, roof.d);
+    const deck = { ...roof, w: width, d: depth, top: roof.top + 0.015 };
+    terrace = { id: b.id, deck, entrance: { x: b.x, z: b.z + (lobby ? 0 : front + 0.095) }, lobby };
+    solids.push(deck);
+    walls.box(x, y - 0.012, 0, width, 0.027, depth, PANE);
+    for (let z = -depth / 2 + 0.04; z < depth / 2 - 0.02; z += 0.045) {
+      walls.box(x, y + 0.015, z, width * 0.88, 0.001, 0.0015, STONE);
+    }
+    for (const side of [-1, 1]) {
+      const edge = x + side * (width / 2 - 0.012);
+      walls.box(edge, y + 0.095, -0.015, 0.008, 0.008, depth - 0.05, BRASS);
+      for (const z of [-depth * 0.43, 0, depth * 0.35]) walls.box(edge, y + 0.015, z, 0.006, 0.084, 0.006, PANE);
+    }
+    walls.box(x, y + 0.095, -depth / 2 + 0.012, width - 0.02, 0.008, 0.008, BRASS);
+    for (const side of [-1, 1]) {
+      lit.box(x + side * 0.09, y + 0.017, depth * 0.4, 0.037, 0.003, 0.012, WARM[2]);
+      lit.box(side * (lobby ? 0.18 : 0.075), 0.1, front + 0.024, 0.016, 0.085, 0.009, WARM[2]);
+    }
+    top = Math.max(h, y + 0.104);
+  }
+
   const signWidth = SIGN.width(b) + 0.02;
   for (const side of [1, -1]) {
-    if (b.style !== "frosted") walls.box(0, 0, side * front, 0.1, 0.15, 0.024, DOOR);
-    walls.box(0, SIGN.y - SIGN.h / 2 - 0.01, side * front, signWidth, SIGN.h + 0.02, 0.05, BOARD);
+    if (!lobby && b.style !== "frosted") walls.box(0, 0, side * front, 0.1, 0.15, 0.024, DOOR);
+    walls.box(0, SIGN.y + (lobby ? 0.145 : 0) - SIGN.h / 2 - 0.01, side * front, signWidth, SIGN.h + 0.02, 0.05, BOARD);
   }
-  return { walls: walls.build(), lit: lit.build(), snow: snow.build(), top, solids, front };
+  return { walls: walls.build(), lit: lit.build(), snow: snow.build(), top, solids, front, terrace };
 }

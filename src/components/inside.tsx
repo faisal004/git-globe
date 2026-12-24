@@ -6,19 +6,26 @@ import * as THREE from "three";
 import type { Audio } from "@/lib/audio";
 import { GROUND_Y, INNER_R, LOT, rng, TRACK_R, type City } from "@/lib/city";
 import type { Stage } from "@/lib/stage";
-import { blocked, floorAt, giftSpots, nearest, slide, type Solid } from "@/lib/walk";
+import { ceilingAt, fallSpeed, floorAt, giftSpots, liftAt, MIN_CHUTE_HEIGHT, nearest, PLAYER_HEIGHT, slide, terraceAt, type Solid, type Terrace } from "@/lib/walk";
+import { Character, Model } from "./models";
 
-export type Hud = { near: string | null; canRide: boolean };
-const GRAVITY = 2.3;
+export type Hud = {
+  near: string | null;
+  canRide: boolean;
+  lift: string | null;
+  roof: boolean;
+  chute: "ready" | "open" | null;
+};
 export const CAR_GAP = 0.108;
 
 type Shared = { city: City; solids: Solid[]; stage: RefObject<Stage>; audio: Audio };
 
 /** The little visitor: moves, jumps, gets thrown about, and rides the train. */
-export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud: (hud: Hud) => void }) {
+export function Visitor({ city, solids, terraces, stage, audio, onHud }: Shared & {
+  terraces: Terrace[]; onHud: (hud: Hud) => void;
+}) {
   const body = useRef<THREE.Group>(null);
-  const legs = useRef<(THREE.Group | null)[]>([]);
-  const arms = useRef<(THREE.Group | null)[]>([]);
+  const canopy = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const memo = useRef({ hud: "", shake: 0, foot: 0 });
 
@@ -35,10 +42,43 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
       const a = s.train + CAR_GAP;
       p.x = Math.cos(a) * TRACK_R;
       p.z = Math.sin(a) * TRACK_R;
-      p.y = GROUND_Y + 0.235;
+      p.y = GROUND_Y + 0.216;
       p.vy = p.speed = p.tumble = 0;
       p.face = Math.PI - a;
     } else if (s.mode === "walk") {
+      const ready = s.blend > 0.8;
+      const rooftop = terraceAt(terraces, p);
+      const lift = rooftop ?? liftAt(terraces, p);
+      if (ready && s.useLift && lift && Math.abs(p.vy) < 0.1) {
+        const { deck, entrance } = lift;
+        if (rooftop) {
+          Object.assign(p, entrance, { y: floorAt(solids, city, entrance.x, entrance.z, GROUND_Y + 0.05) });
+          s.look.yaw = 0;
+          p.face = Math.PI;
+        } else {
+          Object.assign(p, { x: deck.x, z: deck.z + deck.d * 0.09, y: deck.top });
+          s.look.yaw = Math.PI;
+          p.face = 0;
+        }
+        p.speed = p.vy = p.tumble = 0;
+        s.look.pitch = 0.29;
+        s.flight.x = s.flight.z = 0;
+        s.parachute = false;
+      }
+      if (ready && s.launch && rooftop && !s.useLift) {
+        const { deck } = rooftop;
+        Object.assign(p, { x: deck.x, z: deck.z + deck.d / 2 + 0.02, y: deck.top + 0.015, vy: 0.52, face: 0 });
+        s.look.yaw = Math.PI;
+        s.flight.x = 0;
+        s.flight.z = 0.58;
+      }
+      if (ready && s.deploy && p.y > GROUND_Y + MIN_CHUTE_HEIGHT
+        && p.y > floorAt(solids, city, p.x, p.z, p.y) + 0.045) {
+        s.parachute = true;
+        p.vy = THREE.MathUtils.clamp(p.vy, -0.36, 0.12);
+        p.tumble = 0;
+      }
+      s.useLift = s.launch = s.deploy = false;
       // Small fixed steps, so you walk at the same pace however slow the frames are.
       for (let left = Math.min(rawDelta, 0.4); left > 0; left -= 0.03) {
         const delta = Math.min(left, 0.03);
@@ -46,9 +86,10 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
         let mx = Number(down("KeyD", "ArrowRight")) - Number(down("KeyA", "ArrowLeft")) + s.stick.x;
         let mz = Number(down("KeyS", "ArrowDown")) - Number(down("KeyW", "ArrowUp")) + s.stick.y;
         const push = Math.min(1, Math.hypot(mx, mz));
-        const ready = s.blend > 0.8 ? 1 : 0;
-        const pace = push * ready * (down("ShiftLeft", "ShiftRight") || Math.hypot(s.stick.x, s.stick.y) > 0.92 ? 1.15 : 0.62);
+        const pace = ready ? push * (down("ShiftLeft", "ShiftRight") || Math.hypot(s.stick.x, s.stick.y) > 0.92 ? 1.15 : 0.62) : 0;
         p.speed = THREE.MathUtils.damp(p.speed, pace, 12, delta);
+        const priorFloor = floorAt(solids, city, p.x, p.z, p.y);
+        const airborne = p.y > priorFloor + 0.006 || p.vy > 0;
         if (push > 0.05 && ready) {
           const l = Math.hypot(mx, mz);
           mx /= l;
@@ -58,15 +99,20 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
           const dz = -mx * Math.sin(yaw) + mz * Math.cos(yaw);
           const heading = Math.atan2(dx, dz);
           p.face += Math.atan2(Math.sin(heading - p.face), Math.cos(heading - p.face)) * (1 - Math.exp(-14 * delta));
-          const moved = slide(solids, p, dx * p.speed * delta, dz * p.speed * delta, p.y);
-          p.x = moved.x;
-          p.z = moved.z;
-          // The camera drifts round behind you, unless you're steering it.
-          if (!s.look.dragging) s.look.yaw -= mx * delta * 1.5;
+          const speed = s.parachute ? 0.78 * push : p.speed;
+          s.flight.x = THREE.MathUtils.damp(s.flight.x, dx * speed, airborne ? 4.5 : 24, delta);
+          s.flight.z = THREE.MathUtils.damp(s.flight.z, dz * speed, airborne ? 4.5 : 24, delta);
+        } else {
+          s.flight.x = THREE.MathUtils.damp(s.flight.x, 0, airborne ? 0.42 : 24, delta);
+          s.flight.z = THREE.MathUtils.damp(s.flight.z, 0, airborne ? 0.42 : 24, delta);
         }
+        const moved = slide(solids, p, s.flight.x * delta, s.flight.z * delta, p.y);
+        p.x = moved.x;
+        p.z = moved.z;
 
         // A shake throws you into the air with everything else.
         if (s.shake > memo.current.shake + 0.05 && ready) {
+          s.parachute = false;
           p.vy = 2.55;
           p.tumble = 1;
         }
@@ -75,9 +121,12 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
         const grounded = p.y <= floor + 0.004;
         if (s.jump && grounded && ready) p.vy = 0.8;
         s.jump = false;
-        p.vy -= GRAVITY * delta;
+        p.vy = fallSpeed(p.vy, delta, s.parachute);
+        const roof = Math.min(
+          ceilingAt(solids, p.x, p.z, p.y) - PLAYER_HEIGHT,
+          Math.sqrt(Math.max(0, (INNER_R - 0.2) ** 2 - p.x ** 2 - p.z ** 2)) - (s.parachute ? 0.46 : PLAYER_HEIGHT),
+        );
         p.y += p.vy * delta;
-        const roof = Math.sqrt(Math.max(0, (INNER_R - 0.2) ** 2 - p.x ** 2 - p.z ** 2)) - 0.14;
         if (p.y > roof) {
           p.y = roof;
           p.vy = Math.min(0, p.vy);
@@ -86,8 +135,7 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
           p.y = floor;
           p.vy = 0;
           p.tumble = 0;
-        } else if (p.tumble === 0 && p.vy <= 0 && p.y - floor < 0.035 && !blocked(solids, p.x, p.z, floor, 0)) {
-          p.y = floor; // Walk down a kerb without falling off it.
+          s.parachute = false;
         }
         if (grounded && p.speed > 0.08) {
           p.stride += p.speed * delta * 24;
@@ -106,17 +154,15 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
     group.position.set(p.x, p.y, p.z);
     const air = p.tumble ? Math.sin(p.vy * 1.6) * 0.9 : 0;
     group.rotation.set(air, p.face, air * 0.5);
-    const riding = s.mode === "ride";
-    const swing = Math.sin(p.stride) * Math.min(1, p.speed * 2) * 0.85;
-    legs.current.forEach((leg, i) => leg && (leg.rotation.x = riding ? -1.45 : i ? swing : -swing));
-    arms.current.forEach((arm, i) => {
-      if (!arm) return;
-      arm.rotation.x = p.tumble ? -2.6 : i ? -swing : swing;
-      arm.rotation.z = (i ? 1 : -1) * (p.tumble ? 0.7 : 0.25);
-    });
+    if (canopy.current) {
+      canopy.current.visible = s.parachute;
+      canopy.current.scale.setScalar(THREE.MathUtils.damp(canopy.current.scale.x, s.parachute ? 1 : 0.15, 9, rawDelta));
+      canopy.current.rotation.z = -Math.sin(p.face - s.look.yaw) * 0.12 * p.speed;
+    }
 
     let canRide = s.mode === "ride";
-    if (s.mode === "walk") {
+    const walking = s.mode === "walk" && s.blend > 0.8;
+    if (walking && p.y < GROUND_Y + 0.25 && !s.parachute) {
       for (let i = 0; i <= city.trainCars; i++) {
         const a = s.train + i * CAR_GAP;
         if (Math.hypot(Math.cos(a) * TRACK_R - p.x, Math.sin(a) * TRACK_R - p.z) < 0.75) canRide = true;
@@ -124,64 +170,24 @@ export function Visitor({ city, solids, stage, audio, onHud }: Shared & { onHud:
     }
     s.canRide = canRide;
     const near = s.mode === "walk" ? nearest(city.buildings, p.x, p.z)?.id ?? null : null;
-    const key = `${near}|${canRide}`;
+    const roof = walking && Boolean(terraceAt(terraces, p));
+    const lift = walking && !roof ? liftAt(terraces, p)?.id ?? null : null;
+    const chute = s.parachute ? "open" : walking && p.y > GROUND_Y + MIN_CHUTE_HEIGHT
+      && p.y > floorAt(solids, city, p.x, p.z, p.y) + 0.045 ? "ready" : null;
+    const key = `${near}|${canRide}|${lift}|${roof}|${chute}`;
     if (key !== memo.current.hud) {
       memo.current.hud = key;
-      onHud({ near, canRide });
+      onHud({ near, canRide, lift, roof, chute });
     }
   });
 
-  const coat = "#ff6b4a";
   return (
     <>
       <group ref={body} visible={false}>
-        {[-1, 1].map((side, i) => (
-          <group key={side} ref={(leg) => { legs.current[i] = leg; }} position={[side * 0.012, 0.038, 0]}>
-            <mesh castShadow position-y={-0.019}>
-              <boxGeometry args={[0.016, 0.038, 0.02]} />
-              <meshStandardMaterial color="#27305a" />
-            </mesh>
-          </group>
-        ))}
-        <mesh position-y={0.062} castShadow>
-          <cylinderGeometry args={[0.021, 0.032, 0.054, 12]} />
-          <meshStandardMaterial color={coat} roughness={0.7} />
-        </mesh>
-        {[-1, 1].map((side, i) => (
-          <group key={side} ref={(arm) => { arms.current[i] = arm; }} position={[side * 0.027, 0.083, 0]}>
-            <mesh castShadow position-y={-0.017}>
-              <capsuleGeometry args={[0.0075, 0.026, 4, 8]} />
-              <meshStandardMaterial color={coat} roughness={0.7} />
-            </mesh>
-          </group>
-        ))}
-        <mesh position-y={0.09} rotation-x={Math.PI / 2}>
-          <torusGeometry args={[0.02, 0.008, 8, 16]} />
-          <meshStandardMaterial color="#ffd36e" />
-        </mesh>
-        <mesh position={[0.012, 0.074, -0.03]} rotation-x={0.3}>
-          <boxGeometry args={[0.013, 0.036, 0.005]} />
-          <meshStandardMaterial color="#ffd36e" />
-        </mesh>
-        <mesh position-y={0.116} castShadow>
-          <sphereGeometry args={[0.026, 16, 14]} />
-          <meshStandardMaterial color="#c98d63" />
-        </mesh>
-        {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * 0.009, 0.118, 0.0245]}>
-            <sphereGeometry args={[0.0032, 8, 8]} />
-            <meshBasicMaterial color="#20140f" />
-          </mesh>
-        ))}
-        <mesh position-y={0.121}>
-          <sphereGeometry args={[0.0285, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#2fa39a" />
-        </mesh>
-        <mesh position-y={0.153}>
-          <sphereGeometry args={[0.009, 8, 8]} />
-          <meshStandardMaterial color="#fff6e6" />
-        </mesh>
-        <pointLight position={[0, 0.17, 0.05]} color="#ffd9a0" intensity={0.09} distance={1.1} decay={1.6} />
+        <Character name="leo" motion={() => stage.current.mode === "walk" && !stage.current.parachute && stage.current.player.speed > 0.12 ? "Walk" : "Idle"} />
+        <group ref={canopy} visible={false} scale={0.15}>
+          <Model name="parachute" />
+        </group>
       </group>
       <mesh ref={shadow} rotation-x={-Math.PI / 2} visible={false}>
         <circleGeometry args={[0.036, 20]} />
@@ -247,56 +253,52 @@ export function Gifts({ city, stage, count, found, onFind }: {
   ));
 }
 
-/** Neighbours out for a stroll, each on a lap of their own block. */
-export function Townsfolk({ city, stage }: { city: City; stage: RefObject<Stage> }) {
-  const coats = useRef<THREE.InstancedMesh>(null);
-  const heads = useRef<THREE.InstancedMesh>(null);
+/** Neighbours on the sidewalks and inside the lobbies. */
+export function Townsfolk({ city, stage, lobbies }: { city: City; stage: RefObject<Stage>; lobbies: Terrace[] }) {
+  const groups = useRef<(THREE.Group | null)[]>([]);
+  const interior = useRef<THREE.Group>(null);
   const people = useMemo(() => {
     const random = rng(city.seed ^ 0x9e37);
-    return city.buildings.slice(0, 18).map((b) => ({
-      x: b.x, z: b.z, at: random() * 4, pace: (0.12 + random() * 0.12) * (random() < 0.5 ? -1 : 1), size: 0.85 + random() * 0.3,
+    return city.buildings.slice(0, 10).map((b) => ({
+      x: b.x, z: b.z, at: random() * 4, pace: (0.13 + random() * 0.1) * (random() < 0.5 ? -1 : 1),
     }));
   }, [city]);
-  const temp = useMemo(() => new THREE.Object3D(), []);
-
-  useEffect(() => {
-    const color = new THREE.Color();
-    const palette = ["#3f6fd8", "#d8476b", "#e8a13a", "#3d9b7a", "#8d63c9", "#e9e2d2"];
-    people.forEach((_, i) => coats.current?.setColorAt(i, color.set(palette[i % palette.length])));
-    if (coats.current?.instanceColor) coats.current.instanceColor.needsUpdate = true;
-  }, [people]);
 
   useFrame(({ clock }) => {
-    const shown = stage.current.t === 1 ? 1 : 0.0001;
-    const side = LOT / 2 - 0.04;
+    const shown = stage.current.t === 1;
+    if (interior.current) interior.current.visible = shown;
+    const side = LOT / 2 - 0.055;
     people.forEach((person, i) => {
+      const group = groups.current[i];
+      if (!group) return;
+      group.visible = shown;
+      if (!shown) return;
       const lap = (((person.at + clock.elapsedTime * person.pace) % 4) + 4) % 4;
       const edge = Math.floor(lap);
       const along = (lap - edge) * 2 * side - side;
       const [dx, dz] = edge === 0 ? [along, side] : edge === 1 ? [side, -along] : edge === 2 ? [-along, -side] : [-side, along];
-      temp.position.set(person.x + dx, GROUND_Y + 0.01 + Math.abs(Math.sin(clock.elapsedTime * 7 + i)) * 0.004, person.z + dz);
-      temp.scale.setScalar(person.size * shown);
-      temp.updateMatrix();
-      coats.current?.setMatrixAt(i, temp.matrix);
-      heads.current?.setMatrixAt(i, temp.matrix);
+      group.position.set(person.x + dx, GROUND_Y + 0.008, person.z + dz);
+      const yaw = Math.PI / 2 + edge * Math.PI / 2 + (person.pace < 0 ? Math.PI : 0);
+      group.rotation.y += Math.atan2(Math.sin(yaw - group.rotation.y), Math.cos(yaw - group.rotation.y)) * 0.16;
     });
-    if (coats.current) coats.current.instanceMatrix.needsUpdate = true;
-    if (heads.current) heads.current.instanceMatrix.needsUpdate = true;
   });
 
-  const geometry = useMemo(() => ({
-    coat: new THREE.CylinderGeometry(0.016, 0.03, 0.085, 10).translate(0, 0.043, 0),
-    head: new THREE.SphereGeometry(0.021, 12, 10).translate(0, 0.102, 0),
-  }), []);
-  if (people.length === 0) return null;
   return (
     <>
-      <instancedMesh ref={coats} args={[geometry.coat, undefined, people.length]} castShadow frustumCulled={false}>
-        <meshStandardMaterial roughness={0.8} />
-      </instancedMesh>
-      <instancedMesh ref={heads} args={[geometry.head, undefined, people.length]} castShadow frustumCulled={false}>
-        <meshStandardMaterial color="#b98660" />
-      </instancedMesh>
+      {people.map((_, i) => (
+        <group key={i} ref={(group) => { groups.current[i] = group; }} visible={false}>
+          <Character name={i % 2 === 0 ? "mia" : "leo"} motion={() => "Walk"} />
+        </group>
+      ))}
+      <group ref={interior} visible={false}>
+        {lobbies.map(({ id, entrance }, i) => (
+          <group key={id} position={[entrance.x, GROUND_Y + 0.034, entrance.z]}>
+            <group position={[-0.09, 0, -0.075]} rotation-y={1.05}><Character name={i % 2 ? "leo" : "mia"} motion={() => "Talk"} /></group>
+            <group position={[0.089, 0, -0.02]} rotation-y={-2}><Character name={i % 2 ? "mia" : "leo"} motion={() => "Idle"} /></group>
+            <pointLight position={[0, 0.22, 0]} intensity={0.05} color="#ffcf9c" distance={0.6} />
+          </group>
+        ))}
+      </group>
     </>
   );
 }

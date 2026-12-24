@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { raise } from "@/lib/architecture";
+import { raise, raiseCity } from "@/lib/architecture";
 import { buildCity, GROUND_Y } from "@/lib/city";
 import { yearFacts } from "@/lib/facts";
 import { normaliseGraphQL, type GraphQLUser } from "@/lib/normalise";
 import { sampleYear } from "@/lib/sample";
 import { SPAWN } from "@/lib/stage";
-import { blocked, EDGE, floorAt, giftSpots, slide } from "@/lib/walk";
+import { blocked, ceilingAt, EDGE, fallSpeed, floorAt, giftSpots, liftAt, slide, terraceAt } from "@/lib/walk";
 import user from "./fixtures/user.json";
 
 describe.each([["sample", sampleYear(2026)], ["busy real user", normaliseGraphQL(user as GraphQLUser, 2026)]])("walking in: %s", (_, data) => {
@@ -56,6 +56,32 @@ describe.each([["sample", sampleYear(2026)], ["busy real user", normaliseGraphQL
     for (let i = 0; i < 300; i++) at = slide(solids, at, 0.03, 0.03, road);
     expect(Math.hypot(at.x, at.z)).toBeLessThanOrEqual(EDGE + 1e-6);
   });
+
+  it("keeps the occupied lobbies walkable beneath solid ceilings and lift terraces", () => {
+    const parts = raiseCity(city);
+    const buildingSolids = parts.flatMap((part) => part.solids);
+    const terraces = parts.flatMap((part) => part.terrace ?? []);
+    const lobbies = terraces.filter((terrace) => terrace.lobby);
+    expect(lobbies).toHaveLength(3);
+    for (const lobby of lobbies) {
+      const { x, z } = lobby.entrance;
+      const floor = floorAt(buildingSolids, city, x, z, GROUND_Y + 0.04);
+      expect(blocked(buildingSolids, x, z, floor)).toBe(false);
+      expect(ceilingAt(buildingSolids, x, z, floor)).toBeCloseTo(GROUND_Y + 0.29);
+      expect(blocked(buildingSolids, x, z, floor + 0.18)).toBe(true);
+      expect(liftAt(terraces, { x, z, y: floor })).toBe(lobby);
+      const { deck } = lobby;
+      expect(terraceAt(terraces, { x: deck.x, z: deck.z, y: deck.top })).toBe(lobby);
+      expect(floorAt(buildingSolids, city, deck.x, deck.z, deck.top)).toBeCloseTo(deck.top);
+      const pastEdge = deck.z + deck.d / 2 + 0.02;
+      expect(floorAt(buildingSolids, city, deck.x, pastEdge, deck.top + 0.015)).toBeLessThan(deck.top);
+    }
+  });
+});
+
+it("limits descent when the parachute opens", () => {
+  expect(fallSpeed(-2.5, 0.03, true)).toBeCloseTo(-0.36);
+  expect(fallSpeed(-2.5, 0.03, false)).toBeLessThan(-2.5);
 });
 
 it("has nothing to say about an empty year", () => {
